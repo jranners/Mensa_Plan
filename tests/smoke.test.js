@@ -32,7 +32,7 @@ describe('ES Module & UI Component Smoke Test', () => {
     expect(SVG_ICONS).toBeDefined();
     expect(typeof SVG_ICONS.settings).toBe('string');
     expect(SVG_ICONS.settings).toContain('aria-hidden="true"');
-    expect(typeof SVG_ICONS.calculate).toBe('string');
+    expect(typeof SVG_ICONS.favorite).toBe('string');
     expect(typeof SVG_ICONS.tray).toBe('string');
     expect(typeof SVG_ICONS.calendar_add).toBe('string');
     expect(typeof SVG_ICONS.search).toBe('string');
@@ -72,9 +72,9 @@ describe('ES Module & UI Component Smoke Test', () => {
     expect(typeof setAriaPressed).toBe('function');
     expect(typeof setAriaExpanded).toBe('function');
 
-    const statsModule = await import('../src/lib/stats.js');
-    expect(typeof statsModule.computeLiveMenuStats).toBe('function');
-    expect(typeof statsModule.computeFavoritesRadar).toBe('function');
+    const archiveModule = await import('../src/lib/archive.js');
+    expect(typeof archiveModule.buildArchive).toBe('function');
+    expect(typeof archiveModule.queryArchive).toBe('function');
   });
 
   describe('Stage 3: Mein Tablett (computeTraySummary) & .ics Calendar Export', () => {

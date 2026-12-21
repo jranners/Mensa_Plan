@@ -160,6 +160,20 @@ describe('dates module', () => {
       expect(result.map(d => d.date)).toEqual(['2026-10-06']);
     });
 
+    it('überspringt Tage, an denen nur Beilagen eingetragen sind (1. Januar 2027)', () => {
+      const fries = { name_de: 'Steakhouse Pommes Frites', price: 0.5, custom_fields: { menu_type: 'Beilagen' } };
+      const stew = { name_de: 'Linseneintopf', price: 1.5, custom_fields: {} };
+      const days = [
+        { date: '2026-12-22', dishes: [stew] },
+        { date: '2027-01-01', dishes: [fries] },
+        { date: '2027-01-04', dishes: [stew, fries] }
+      ];
+      expect(getAllowedMenuDates(days, '2026-12-23').map((d) => d.date)).toEqual(['2026-12-22', '2027-01-04']);
+      expect(getHomeDate(days, '2026-12-23')).toBe('2027-01-04');
+      // Reicht der Speiseplan nur bis Neujahr, bleibt die App bei heute
+      expect(getHomeDate(days.slice(0, 2), '2026-12-23')).toBe('2026-12-23');
+    });
+
     it('includes exactly 1 last past opening day plus all future open days', () => {
       const days = [
         { date: '2026-10-01', dishes: [{ id: 1 }] }, // Thursday (past day 1)

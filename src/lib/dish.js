@@ -451,15 +451,13 @@ export function getDishComponentsList(dish, mealName = '', language = 'de') {
  *
  * @param {object} dish
  * @param {Record<string, string>} [t={}]
- * @returns {{ brandKey: string, brandName: string, brandIcon: string, brandColor: string, subTag: string }}
+ * @returns {{ brandKey: string, brandName: string, subTag: string }}
  */
 export function getBrandAndSubTag(dish, t = {}) {
   if (!dish || typeof dish !== 'object') {
     return {
       brandKey: 'GERICHT',
       brandName: t?.brandDish || 'Gericht',
-      brandIcon: 'restaurant',
-      brandColor: 'bg-slate-100 text-slate-800 border-slate-200/90 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-700',
       subTag: ''
     };
   }
@@ -519,54 +517,34 @@ export function getBrandAndSubTag(dish, t = {}) {
 
   const isEn = t?.all === 'All Foods' || t?.language === 'en';
   let brandName = '';
-  let brandIcon = '';
-  let brandColor = '';
 
   switch (brandKey) {
     case 'HEIMSPIEL':
       brandName = t?.brandHeimspiel || 'Heimspiel';
-      brandIcon = 'home';
-      brandColor = 'bg-amber-50 text-amber-900 border-amber-200/90 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900';
       break;
     case 'WORLDWIDE':
       brandName = t?.brandWorldwide || 'Worldwide';
-      brandIcon = 'public';
-      brandColor = 'bg-cyan-50 text-cyan-900 border-cyan-200/90 dark:bg-cyan-950/40 dark:text-cyan-300 dark:border-cyan-900';
       break;
     case 'QUERBEET':
       brandName = t?.brandQuerbeet || 'Querbeet';
-      brandIcon = 'yard';
-      brandColor = 'bg-emerald-50 text-emerald-900 border-emerald-200/90 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900';
       break;
     case 'MEISTERWERK':
       brandName = t?.brandMeisterwerk || t?.sectionMeisterwerk || 'Meisterwerk';
-      brandIcon = 'workspace_premium';
-      brandColor = 'bg-amber-50 text-amber-900 border-amber-300/80 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-700/60';
       break;
     case 'STREETFOOD':
       brandName = t?.brandStreetfood || 'Streetfood';
-      brandIcon = 'fastfood';
-      brandColor = 'bg-rose-50 text-rose-900 border-rose-200/90 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900';
       break;
     case 'SOZIALGERICHT':
       brandName = t?.brandSocialMeal || (isEn ? 'Social Meal' : 'Sozialgericht');
-      brandIcon = 'volunteer_activism';
-      brandColor = 'bg-blue-50 text-blue-900 border-blue-200/90 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-900';
       break;
     case 'BUFFET':
       brandName = t?.brandBuffet || 'Buffet';
-      brandIcon = 'scale';
-      brandColor = 'bg-amber-50 text-amber-900 border-amber-200/90 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900';
       break;
     case 'BEILAGE':
       brandName = t?.brandSide || (isEn ? 'Side' : 'Beilage');
-      brandIcon = 'grain';
-      brandColor = 'bg-slate-100 text-slate-800 border-slate-200/90 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700';
       break;
     case 'DESSERT':
       brandName = t?.brandDessert || t?.sectionDessert || (isEn ? 'Dessert & Fruit' : 'Dessert & Obst');
-      brandIcon = 'icecream';
-      brandColor = 'bg-pink-50 text-pink-900 border-pink-200/90 dark:bg-pink-950/40 dark:text-pink-300 dark:border-pink-900';
       break;
     default:
       if (category && (category.name_de || category.name_en)) {
@@ -574,8 +552,6 @@ export function getBrandAndSubTag(dish, t = {}) {
       } else {
         brandName = t?.brandDish || (isEn ? 'Dish' : 'Gericht');
       }
-      brandIcon = 'restaurant';
-      brandColor = 'bg-slate-100 text-slate-800 border-slate-200/90 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-700';
   }
 
   let subTag = '';
@@ -594,7 +570,7 @@ export function getBrandAndSubTag(dish, t = {}) {
     subTag = displaySub;
   }
 
-  return { brandKey, brandName, brandIcon, brandColor, subTag };
+  return { brandKey, brandName, subTag };
 }
 
 /**

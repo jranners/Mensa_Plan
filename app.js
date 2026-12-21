@@ -17,8 +17,7 @@ import {
   getFetchDateRange,
   getAllowedMenuDates,
   formatDateHeader,
-  getHomeDate,
-  pickActiveDate
+  getHomeDate
 } from './src/lib/dates.js';
 import { needsRefresh } from './src/lib/lifecycle.js';
 import {
@@ -114,14 +113,6 @@ export const state = {
   openComboDrawers: {},
   openDishMore: {},
   expandedExtras: {},
-  statsFilterCanteen: 'selected',
-  statsFilterTimeframe: 'all',
-  statsFilterCategory: 'main',
-  statsChartMode: 'normalized',
-  statsSelectedPoint: null,
-  allTimeStatsData: null,
-  allTimeStatsLoading: false,
-  allTimeStatsError: false,
   translations: TRANSLATIONS
 };
 
@@ -129,7 +120,7 @@ const modalState = {
   cleanupOnboardingTrap: null,
   cleanupAllergensTrap: null,
   cleanupAppMenuTrap: null,
-  cleanupStatsTrap: null,
+  cleanupArchiveTrap: null,
   cleanupUpdateModal: null,
   cleanupAllergenPrompt: null,
   cleanupChangelogModal: null,
@@ -369,7 +360,7 @@ export function applyLanguage() {
   setElLabel('search-toggle-btn', state.searchOpen ? t.searchCloseAria : t.searchOpenAria);
   setElLabel('date-nav', t.dateNavAria);
   setElLabel('filter-bar', t.filterAria);
-  for (const id of ['close-onboarding-btn', 'close-allergens-modal-btn', 'close-menu-btn', 'close-stats-modal-btn']) {
+  for (const id of ['close-onboarding-btn', 'close-allergens-modal-btn', 'close-menu-btn', 'close-archive-btn']) {
     setElLabel(id, t.closeBtn);
   }
 
@@ -391,14 +382,12 @@ export function applyLanguage() {
   setElText('app-menu-title', t.menuTitle);
   setElText('menu-item-settings-title', t.menuSettings);
   setElText('menu-item-settings-desc', t.menuSettingsDesc);
-  setElText('menu-item-stats-title', t.menuStats);
-  setElText('menu-item-stats-desc', t.menuStatsDesc);
+  setElText('menu-item-archive-title', t.menuArchive);
+  setElText('menu-item-archive-desc', t.menuArchiveDesc);
   const isDark = document.documentElement.classList.contains('dark');
   setElText('theme-toggle-text', isDark ? t.menuThemeLight : t.menuThemeDark);
 
-  setElText('stats-modal-title', t.statsTitle);
-  setElText('stats-modal-subheading', t.statsSubtitle);
-  setElText('stats-close-footer-btn-text', t.closeBtn);
+  setElText('archive-title', t.menuArchive);
 
   setElText('install-title', t.installTitle);
   setElText('install-desc', t.installDesc);
@@ -456,15 +445,7 @@ function selectTargetDate(days) {
     return;
   }
 
-  const validDates = validDays.map((d) => d.date);
-  const allDates = Array.isArray(days) ? days.map((d) => d.date) : validDates;
-
-  state.activeDate = pickActiveDate({
-    datesWithMeals: validDates,
-    allAvailableDates: allDates,
-    todayIso: state.todayIso,
-    previousActiveDate: state.activeDate
-  });
+  state.activeDate = getHomeDate(days, state.todayIso, state.activeDate);
 }
 
 /** Zeigt den gespeicherten Speiseplan, falls vorhanden. */
@@ -528,17 +509,17 @@ function refreshAll() {
   return Promise.all([fetchAndRenderMenu(), fetchAnnouncements(), fetchNotices()]);
 }
 
-// Der Archiv-/Statistikbereich wird erst beim Öffnen geladen
-let statsUi = null;
+// Das Archiv wird erst beim Öffnen geladen
+let archiveUi = null;
 
-async function openStats() {
+async function openArchive() {
   try {
-    statsUi = statsUi || (await import('./src/ui/stats-modal.js'));
-    statsUi.showStatsModal(state, modalState);
+    archiveUi = archiveUi || (await import('./src/ui/archive.js'));
+    archiveUi.showArchive(state, modalState);
   } catch (err) {
-    logger.warn('Could not load stats module:', err);
+    logger.warn('Could not load archive module:', err);
     const t = state.translations[state.lang];
-    showToast(t.statsLoadError, 'warning', { closeLabel: t.closeBtn });
+    showToast(t.archiveLoadError, 'warning', { closeLabel: t.closeBtn });
   }
 }
 
@@ -715,6 +696,7 @@ function setupEventListeners() {
             closeLabel: t.closeBtn
           });
           render({ dates: true });
+          archiveUi?.refreshArchiveFavorites(state, dishName);
         }
         break;
       }
@@ -821,79 +803,22 @@ function setupEventListeners() {
         showOnboarding(false, state, modalState, applyLanguage);
         break;
       }
-      case 'menu-open-stats': {
+      case 'menu-open-archive': {
         hideAppMenu(modalState, false);
-        openStats();
+        openArchive();
         break;
       }
-      case 'close-stats-modal': {
-        statsUi?.hideStatsModal(modalState);
+      case 'close-archive': {
+        archiveUi?.hideArchive(modalState);
         break;
       }
-      case 'stats-timeframe': {
-        const tf = actionBtn.getAttribute('data-timeframe');
-        if (tf && tf !== state.statsFilterTimeframe) {
-          state.statsFilterTimeframe = tf;
-          state.statsSelectedPoint = null;
-          if (tf === 'all-time' && !state.allTimeStatsData) {
-            statsUi?.loadAllTimeStats(state);
-          } else {
-            statsUi?.renderStatsContent(state);
-          }
-        }
-        break;
-      }
-      case 'stats-category': {
-        const cat = actionBtn.getAttribute('data-category');
-        if (cat && cat !== state.statsFilterCategory) {
-          state.statsFilterCategory = cat;
-          statsUi?.renderStatsContent(state);
-        }
-        break;
-      }
-      case 'stats-canteen-scope': {
-        const sc = actionBtn.getAttribute('data-scope');
-        if (sc && sc !== state.statsFilterCanteen) {
-          state.statsFilterCanteen = sc;
-          state.statsSelectedPoint = null;
-          statsUi?.renderStatsContent(state);
-        }
-        break;
-      }
-      case 'stats-chart-mode': {
-        const m = actionBtn.getAttribute('data-mode');
-        if (m && m !== state.statsChartMode) {
-          state.statsChartMode = m;
-          statsUi?.renderStatsContent(state);
-        }
-        break;
-      }
-      case 'stats-chart-point': {
-        const month = actionBtn.getAttribute('data-month');
-        const diet = actionBtn.getAttribute('data-diet');
-        if (month && diet) {
-          const cur = state.statsSelectedPoint;
-          if (cur && cur.month === month && cur.diet === diet) {
-            state.statsSelectedPoint = null;
-          } else {
-            state.statsSelectedPoint = { month, diet };
-          }
-          statsUi?.renderStatsContent(state);
-        }
-        break;
-      }
-      case 'stats-retry-alltime': {
-        state.allTimeStatsData = null;
-        statsUi?.loadAllTimeStats(state);
-        break;
-      }
-      case 'radar-jump': {
+      case 'archive-jump': {
         const targetDate = actionBtn.getAttribute('data-date');
         if (targetDate) {
-          statsUi?.hideStatsModal(modalState);
+          archiveUi?.hideArchive(modalState);
           state.activeDate = targetDate;
           renderFullApp();
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+          window.scrollTo({ top: 0 });
         }
         break;
       }
@@ -1088,13 +1013,9 @@ function setupEventListeners() {
     }
   });
 
-  // Canteen scope select inside #stats-modal and draft checkboxes inside #onboarding
+  // Draft checkboxes inside #onboarding
   document.addEventListener('change', (e) => {
-    if (e.target && e.target.id === 'stats-canteen-select') {
-      state.statsFilterCanteen = e.target.value;
-      state.statsSelectedPoint = null;
-      statsUi?.renderStatsContent(state);
-    } else if (e.target && e.target.classList.contains('canteen-cb')) {
+    if (e.target && e.target.classList.contains('canteen-cb')) {
       const val = e.target.value;
       const targetObj = state.settingsDraft || state;
       const currentList = Array.isArray(targetObj.selectedCanteens)
@@ -1162,18 +1083,12 @@ function setupEventListeners() {
   document.getElementById('app-menu-modal')?.addEventListener('click', (e) => {
     if (e.target.id === 'app-menu-modal') hideAppMenu(modalState);
   });
-  document.getElementById('stats-modal')?.addEventListener('click', (e) => {
-    if (e.target.id === 'stats-modal') statsUi?.hideStatsModal(modalState);
+  document.getElementById('archive-view')?.addEventListener('click', (e) => {
+    if (e.target.id === 'archive-view') archiveUi?.hideArchive(modalState);
   });
 
-  // Keyboard navigation: Escape for all modals + Enter/Space for SVG chart points
+  // Escape schließt den obersten Dialog
   document.addEventListener('keydown', (e) => {
-    if ((e.key === 'Enter' || e.key === ' ') && e.target?.getAttribute?.('data-action') === 'stats-chart-point') {
-      e.preventDefault();
-      e.target.click();
-      return;
-    }
-
     if (e.key === 'Escape') {
       if (modalState.cleanupChangelogModal) {
         localStorage.setItem('kstw_changelog_seen', CHANGELOG_VERSION);
@@ -1194,9 +1109,9 @@ function setupEventListeners() {
         closeAllergensModal(modalState);
         return;
       }
-      const statsModal = document.getElementById('stats-modal');
-      if (statsModal && !statsModal.classList.contains('hidden')) {
-        statsUi?.hideStatsModal(modalState);
+      const archiveView = document.getElementById('archive-view');
+      if (archiveView && !archiveView.classList.contains('hidden')) {
+        archiveUi?.hideArchive(modalState);
         return;
       }
       const appMenuModal = document.getElementById('app-menu-modal');

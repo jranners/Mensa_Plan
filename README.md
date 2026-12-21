@@ -9,7 +9,8 @@
 Eine schlichte, barrierefreie und mobile-first Progressive Web App (PWA) für den Speiseplan des Kölner Studierendenwerks (KStW). Die App läuft vollständig clientseitig im Browser (serverless) und bietet verlässlichen Offline-Support für die Nutzung in Mensa-Räumen mit schlechtem Mobilfunkempfang.
 
 ## Features
-* **KStW Corporate Design**: Kachel-Optik im offiziellen Farbschema (KStW-Blau `#143d59` und KStW-Gelb `#ffd600`) mit vollständigem Dark Mode und Light Mode.
+* **Gestaltung nah am KStW**: Gelb `#FFD600`, Anthrazit `#323434` und die Schrift Ubuntu, hell und dunkel. Details in `Design_Rework/DESIGN.md`. Die App ist inoffiziell.
+* **Meldungen der Mensen**: Hinweise des Studierendenwerks (z. B. frühere Schließzeiten), die auf den Bildschirmen vor Ort durchlaufen, stehen direkt bei der jeweiligen Mensa.
 * **Onboarding & Speicherung**: Beim ersten Start wählst du deine Lieblingsmensen, deine Ernährungsvorlieben (Vegan/Vegetarisch/Alles) und die Sprache (Deutsch/Englisch) aus. Diese Einstellungen werden lokal im Browser gespeichert (`localStorage`).
 * **Sicherheitsfokussierter Allergenfilter**:
   * Dreistufiges Schutzmodell (`contains`, `uncertain`, `unknown`).
@@ -19,6 +20,10 @@ Eine schlichte, barrierefreie und mobile-first Progressive Web App (PWA) für de
 * **Baukasten-Organisation**:
   * Strukturierte Kategorisierung in Hauptgerichte, Meisterwerk (Aktionen, Grill, Pizza), Buffet & Selbstbedienung, Beilagen und Desserts.
   * Anzeige von Theken (z. B. `EG Nord`, `MG Nord`) und Ausgabezeiten (z. B. `11:30 - 14:30 Uhr`).
+* **Archiv**:
+  * Alle Gerichte seit Januar 2026 mit Suche und Filtern: wie oft es sie gab, wann zuletzt und wann sie wiederkommen.
+  * Durchschnittspreise je Monat als Diagramm und Tabelle.
+  * Datenquelle ist `data/archive.json`, erzeugt von `node scripts/update-archive.mjs`. Das Skript schreibt nur bei vollständigem Abruf und nur, wenn sich etwas geändert hat.
 * **Offline-Unterstützung & Lebenszyklus**:
   * Der Service Worker (`sw.js`) cacht die statische App-Shell.
   * Menüs werden clientseitig validiert und lokal gespeichert.
@@ -76,6 +81,7 @@ python3 -m http.server 8000
   * `lifecycle.js`: Tab-Lebenszyklus und Hintergrund-Aktualisierungen.
   * `a11y.js`: Barrierefreiheit, Fokus-Fallen und ARIA-Attribute.
   * `html.js`: Sicheres HTML-Escaping gegen XSS.
+  * `archive.js`: Aufbau, Filter und Auswertung des Archivs.
 
 ---
 

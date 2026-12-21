@@ -70,6 +70,10 @@
   .day-btn {
     @apply relative flex min-h-[48px] min-w-[52px] shrink-0 flex-col items-center justify-center gap-0.5 border-b-[3px] border-transparent px-2 text-ink dark:text-nighttext;
   }
+  /* Die Leiste scrollt seitlich und würde einen äußeren Fokusrahmen abschneiden */
+  .day-btn:focus-visible {
+    outline-offset: -4px;
+  }
   .day-btn[aria-pressed="true"] {
     @apply border-ink bg-sun font-bold text-ink dark:border-sun;
   }
@@ -116,6 +120,16 @@
   }
   .text-field {
     @apply w-full rounded-lg border border-muted bg-card px-3 py-2 text-[16px] text-ink placeholder:text-muted focus:border-ink focus:ring-0 dark:border-nightmuted dark:bg-nightcard dark:text-nighttext dark:placeholder:text-nightmuted dark:focus:border-sun;
+  }
+
+  .select-field {
+    @apply min-h-[44px] w-full min-w-0 truncate rounded-lg border border-line bg-card py-2 pl-3 pr-8 text-[14px] text-ink focus:border-ink focus:ring-0 dark:border-nightline dark:bg-nightcard dark:text-nighttext dark:focus:border-sun;
+  }
+  .tab-btn {
+    @apply min-h-[44px] border-b-[3px] border-transparent text-[15px] text-muted hover:text-ink dark:text-nightmuted dark:hover:text-white;
+  }
+  .tab-btn[aria-pressed="true"] {
+    @apply border-ink font-medium text-ink dark:border-sun dark:text-nighttext;
   }
 
   /* Dialoge */

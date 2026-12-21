@@ -261,7 +261,8 @@ export function showChangelogModal(state, modalState) {
   const features = [
     [t.changelogFeat1Title, t.changelogFeat1Desc],
     [t.changelogFeat2Title, t.changelogFeat2Desc],
-    [t.changelogFeat3Title, t.changelogFeat3Desc]
+    [t.changelogFeat3Title, t.changelogFeat3Desc],
+    [t.changelogFeat4Title, t.changelogFeat4Desc]
   ];
 
   modal.innerHTML = `

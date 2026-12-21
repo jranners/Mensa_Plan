@@ -114,11 +114,11 @@
         </div>
 
         <main class="mx-auto w-full max-w-6xl flex-1 px-4 pb-6">
-            <div id="filter-bar" role="group" aria-label="Speisen filtern" class="hide-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pt-3">
+            <div id="filter-bar" role="group" aria-label="Speisen filtern" class="hide-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 pt-3">
                 <div id="diet-toggle-container" class="flex shrink-0 gap-2"></div>
                 <div id="quick-filter-container" class="flex shrink-0 gap-2 border-l border-line pl-2 empty:hidden dark:border-nightline"></div>
             </div>
-            <div id="active-date-container" class="pt-3 empty:hidden"></div>
+            <div id="active-date-container" class="pt-2 empty:hidden"></div>
             <div id="announcement-banner-container" class="mt-3 empty:hidden"></div>
             <div id="offline-banner-container" class="mt-3 empty:hidden"></div>
             <div id="main-feed"></div>
@@ -232,9 +232,9 @@
                     <span id="menu-item-settings-title" class="text-[16px] font-medium">Einstellungen</span>
                     <span id="menu-item-settings-desc" class="text-[13px] text-muted dark:text-nightmuted">Mensen, Ernährung, Allergene, Preise</span>
                 </button>
-                <button type="button" data-action="menu-open-stats" class="menu-row">
-                    <span id="menu-item-stats-title" class="text-[16px] font-medium">Archiv</span>
-                    <span id="menu-item-stats-desc" class="text-[13px] text-muted dark:text-nightmuted">Was es wann gab und wann es wiederkommt</span>
+                <button type="button" data-action="menu-open-archive" class="menu-row">
+                    <span id="menu-item-archive-title" class="text-[16px] font-medium">Archiv</span>
+                    <span id="menu-item-archive-desc" class="text-[13px] text-muted dark:text-nightmuted">Was es wann gab und wann es wiederkommt</span>
                 </button>
                 <button type="button" id="theme-toggle" data-action="toggle-theme" class="menu-row">
                     <span id="theme-toggle-text" class="text-[16px] font-medium">Dunkles Design</span>
@@ -243,22 +243,17 @@
         </div>
     </div>
 
-    <!-- Statistik (wird durch das Archiv ersetzt, WP5) -->
-    <div id="stats-modal" role="dialog" aria-modal="true" aria-labelledby="stats-modal-title" class="dialog-overlay hidden">
-        <div class="dialog-panel max-w-md">
-            <div class="dialog-head">
-                <div>
-                    <h2 id="stats-modal-title" class="dialog-title">Mensa-Statistiken</h2>
-                    <p id="stats-modal-subheading" class="text-[13px] text-muted dark:text-nightmuted"></p>
-                </div>
-                <button type="button" id="close-stats-modal-btn" data-action="close-stats-modal" aria-label="Schließen" class="icon-btn">
+    <!-- Archiv, Inhalt aus src/ui/archive.js -->
+    <div id="archive-view" role="dialog" aria-modal="true" aria-labelledby="archive-title" class="dialog-overlay dialog-overlay-full hidden">
+        <div class="dialog-panel dialog-panel-full pt-safe">
+            <div class="dialog-head border-b-0">
+                <h2 id="archive-title" class="dialog-title">Archiv</h2>
+                <button type="button" id="close-archive-btn" data-action="close-archive" aria-label="Schließen" class="icon-btn">
                     <svg class="h-5 w-5" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
                 </button>
             </div>
-            <div id="stats-modal-content" class="flex flex-1 flex-col gap-4 overflow-y-auto p-4"></div>
-            <div class="border-t border-line p-3 text-right dark:border-nightline">
-                <button type="button" id="close-stats-footer-btn" data-action="close-stats-modal" class="btn btn-secondary"><span id="stats-close-footer-btn-text">Schließen</span></button>
-            </div>
+            <div id="archive-tabs" class="flex shrink-0 gap-6 border-b border-line px-4 dark:border-nightline"></div>
+            <div id="archive-body" class="flex-1 overflow-y-auto overscroll-contain px-4 pb-8 pt-4"></div>
         </div>
     </div>
 

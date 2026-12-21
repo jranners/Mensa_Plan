@@ -34,7 +34,7 @@ const STATIC_ASSETS = [
   './src/lib/canteen-match.js',
   './src/lib/hours.js',
   './src/lib/a11y.js',
-  './src/lib/stats.js',
+  './src/lib/archive.js',
   './src/lib/logger.js',
   './src/lib/filters.js',
   './src/lib/notices.js',
@@ -45,7 +45,7 @@ const STATIC_ASSETS = [
   './src/ui/cards.js',
   './src/ui/feed.js',
   './src/ui/modals.js',
-  './src/ui/stats-modal.js',
+  './src/ui/archive.js',
   './src/ui/settings.js',
   './src/ui/sw-update.js',
   './icons/icon-192.png',
@@ -113,11 +113,11 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   const pathname = url.pathname;
 
-  // Strategy 1: Dynamic configuration, announcements & all-time stats -> Network-First with canonical Cache-Fallback
+  // Strategy 1: Dynamic configuration, announcements & archive -> Network-First with canonical Cache-Fallback
   if (
     pathname.endsWith('data/config.js') ||
     pathname.endsWith('data/announcements.json') ||
-    pathname.endsWith('data/stats_all_time.json')
+    pathname.endsWith('data/archive.json')
   ) {
     event.respondWith(
       (async () => {

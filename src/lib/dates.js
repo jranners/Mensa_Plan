@@ -2,6 +2,7 @@
  * Date and timezone utilities for KStW Mensaplan.
  * Standardizes Europe/Berlin timezone handling and date calculations.
  */
+import { classifyDish } from './dish.js';
 
 const berlinDateFormatter = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Europe/Berlin',
@@ -113,7 +114,8 @@ export function getFetchDateRange(now = new Date()) {
 /**
  * Filters menu data to only show valid weekday days, allowing at most
  * 1 past open day (e.g. yesterday or previous Friday if today is Monday)
- * plus all current and future open days.
+ * plus all current and future open days. Tage, an denen in ganz Köln nur
+ * Beilagen eingetragen sind (z. B. Pommes am 1. Januar), sind keine Öffnungstage.
  *
  * @param {Array<object>} days - Array of day objects with dishes
  * @param {string} todayIso - Current Berlin date in ISO format
@@ -123,6 +125,7 @@ export function getAllowedMenuDates(days, todayIso) {
   if (!Array.isArray(days) || !todayIso) return [];
   const validWeekdayDays = days.filter((d) => {
     if (!d || !d.date || !Array.isArray(d.dishes) || d.dishes.length === 0) return false;
+    if (d.dishes.every((dish) => dish?.name_de && classifyDish(dish) === 'side')) return false;
     const dow = getDayOfWeekFromIso(d.date);
     return dow !== 0 && dow !== 6;
   });
@@ -250,19 +253,16 @@ export function pickActiveDate({
 }
 
 /**
- * Tag, den die App ohne Auswahl des Nutzers zeigt.
+ * Tag, den die App zeigt: der bisherige, solange er wählbar ist, sonst heute oder der nächste Öffnungstag.
  *
  * @param {Array<{ date: string }>|null} menuData
  * @param {string} todayIso
+ * @param {string|null} [previousActiveDate=null]
  * @returns {string}
  */
-export function getHomeDate(menuData, todayIso) {
-  const days = Array.isArray(menuData) ? menuData : [];
-  return pickActiveDate({
-    datesWithMeals: getAllowedMenuDates(days, todayIso).map((d) => d.date),
-    allAvailableDates: days.map((d) => d.date),
-    todayIso
-  });
+export function getHomeDate(menuData, todayIso, previousActiveDate = null) {
+  const dates = getAllowedMenuDates(menuData, todayIso).map((d) => d.date);
+  return pickActiveDate({ datesWithMeals: dates, allAvailableDates: dates, todayIso, previousActiveDate });
 }
 
 /**

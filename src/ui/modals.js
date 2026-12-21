@@ -22,7 +22,7 @@ export function syncAppInertState() {
     'onboarding',
     'allergens-modal',
     'app-menu-modal',
-    'stats-modal',
+    'archive-view',
     'update-modal',
     'allergen-prompt-overlay',
     'changelog-modal'

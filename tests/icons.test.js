@@ -21,7 +21,7 @@ function iconNamesIn(src) {
   const literals = (text) => [...text.matchAll(/'([a-z0-9_]+)'/g)].map((m) => m[1]);
   for (const m of src.matchAll(/getIconHTML\(([^,)]*)/g)) names.push(...literals(m[1]));
   for (const m of src.matchAll(/showToast\(\s*[^;]*?,\s*((?:[^,;]*\?\s*)?'[a-z_]+'(?:\s*:\s*'[a-z_]+')?)\s*[,)]/g)) names.push(...literals(m[1]));
-  for (const m of src.matchAll(/\b(?:icon|brandIcon|emptyIcon|iconName)\s*[:=]\s*([^,;\n]*)/g)) names.push(...literals(m[1]));
+  for (const m of src.matchAll(/\b(?:icon|emptyIcon|iconName)\s*[:=]\s*([^,;\n]*)/g)) names.push(...literals(m[1]));
   return names;
 }
 

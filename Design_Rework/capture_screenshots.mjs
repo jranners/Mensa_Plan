@@ -123,7 +123,7 @@ async function main() {
     
     // Wait for live data to load and render dishes
     for (let i = 0; i < 40; i++) {
-      const cardCount = await cdp.eval(`document.querySelectorAll('.canteen-card article').length`);
+      const cardCount = await cdp.eval(`document.querySelectorAll('#main-feed article').length`);
       if (cardCount && cardCount > 0) {
         console.log(`Rendered ${cardCount} dish cards!`);
         break;
@@ -174,23 +174,23 @@ async function main() {
     await sleep(500);
     await cdp.capture(path.join(OUTPUT_DIR, '06_mobile_hamburger_menu_dark.png'));
 
-    // 5. Open Statistics Modal with real live data (Dark Mode)
-    await cdp.eval(`document.querySelector('[data-action="menu-open-stats"]')?.click();`);
+    // 5. Open archive with real live data (Dark Mode)
+    await cdp.eval(`document.querySelector('[data-action="menu-open-archive"]')?.click();`);
     await sleep(600);
-    await cdp.capture(path.join(OUTPUT_DIR, '07_mobile_stats_modal_dark.png'));
+    await cdp.capture(path.join(OUTPUT_DIR, '07_mobile_archive_dark.png'));
 
-    // 6. Switch Statistics Modal to Light Mode
+    // 6. Switch archive to Light Mode
     await cdp.eval(`
       document.documentElement.classList.remove('dark');
       document.documentElement.classList.add('light');
       localStorage.setItem('kstw_theme', 'light');
     `);
     await sleep(400);
-    await cdp.capture(path.join(OUTPUT_DIR, '08_mobile_stats_modal_light.png'));
+    await cdp.capture(path.join(OUTPUT_DIR, '08_mobile_archive_light.png'));
 
-    // 7. Close Stats and Open Allergens Modal on a dish
+    // 7. Close archive and Open Allergens Modal on a dish
     await cdp.eval(`
-      document.querySelector('[data-action="close-stats-modal"]')?.click();
+      document.querySelector('[data-action="close-archive"]')?.click();
       setTimeout(() => {
         const allergenBtn = document.querySelector('[data-action="show-allergens"]');
         if (allergenBtn) allergenBtn.click();
