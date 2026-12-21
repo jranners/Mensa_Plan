@@ -6,7 +6,7 @@ import {
   checkChangelogPrompt
 } from '../src/ui/sw-update.js';
 
-describe('What is New? Changelog Modal (v63)', () => {
+describe('What is New? Changelog Modal (v77)', () => {
   let store;
   let listeners;
   let modalState;
@@ -123,8 +123,8 @@ describe('What is New? Changelog Modal (v63)', () => {
     vi.restoreAllMocks();
   });
 
-  it('exports CHANGELOG_VERSION as v63', () => {
-    expect(CHANGELOG_VERSION).toBe('v63');
+  it('exports CHANGELOG_VERSION as v77', () => {
+    expect(CHANGELOG_VERSION).toBe('v77');
   });
 
   it('renders modal with correct accessible dialog attributes and feature tiles', () => {
@@ -136,10 +136,10 @@ describe('What is New? Changelog Modal (v63)', () => {
     expect(modal.getAttribute('aria-modal')).toBe('true');
     expect(modal.getAttribute('aria-labelledby')).toBe('changelog-modal-title');
     expect(modal.innerHTML).toContain('changelog-modal-title');
-    expect(modal.innerHTML).toContain('Statistik-Dashboard');
-    expect(modal.innerHTML).toContain('Beilagen-Kombinierer');
-    expect(modal.innerHTML).toContain('Reihenfolge');
-    expect(modal.innerHTML).toContain('Schnellfilter');
+    expect(modal.innerHTML).toContain('Meldungen der Mensen');
+    expect(modal.innerHTML).toContain('Neues Design');
+    expect(modal.innerHTML).toContain('Fehler behoben');
+    expect(modal.innerHTML).not.toContain('changelog-stats-btn');
     expect(typeof modalState.cleanupChangelogModal).toBe('function');
   });
 
@@ -150,27 +150,13 @@ describe('What is New? Changelog Modal (v63)', () => {
     expect(document.body.appendChild.mock.calls.length).toBe(initialCallCount);
   });
 
-  it('sets kstw_changelog_seen and invokes onOpenStats when clicking stats button', () => {
-    const onOpenStats = vi.fn();
-    showChangelogModal(mockState, modalState, onOpenStats);
-
-    const statsBtnListeners = listeners['changelog-stats-btn']?.['click'] || [];
-    expect(statsBtnListeners.length).toBeGreaterThan(0);
-    statsBtnListeners[0]();
-
-    expect(localStorage.getItem('kstw_changelog_seen')).toBe('v63');
-    expect(onOpenStats).toHaveBeenCalledTimes(1);
-    expect(modalState.cleanupChangelogModal).toBeNull();
-    expect(document.getElementById('changelog-modal')).toBeNull();
-  });
-
-  it('sets kstw_changelog_seen and cleans up when clicking close button or X button', () => {
+  it.each(['changelog-close-btn', 'changelog-x-btn'])('sets kstw_changelog_seen and cleans up when clicking %s', (buttonId) => {
     showChangelogModal(mockState, modalState);
-    const closeBtnListeners = listeners['changelog-close-btn']?.['click'] || [];
-    expect(closeBtnListeners.length).toBeGreaterThan(0);
-    closeBtnListeners[0]();
+    const clickListeners = listeners[buttonId]?.['click'] || [];
+    expect(clickListeners.length).toBeGreaterThan(0);
+    clickListeners[0]();
 
-    expect(localStorage.getItem('kstw_changelog_seen')).toBe('v63');
+    expect(localStorage.getItem('kstw_changelog_seen')).toBe('v77');
     expect(modalState.cleanupChangelogModal).toBeNull();
     expect(document.getElementById('changelog-modal')).toBeNull();
   });
@@ -184,8 +170,8 @@ describe('What is New? Changelog Modal (v63)', () => {
     vi.runAllTimers();
     expect(document.getElementById('changelog-modal')).toBeNull();
 
-    // 2. already seen v63 -> should not trigger
-    localStorage.setItem('kstw_changelog_seen', 'v63');
+    // 2. already seen v77 -> should not trigger
+    localStorage.setItem('kstw_changelog_seen', 'v77');
     checkChangelogPrompt(mockState, modalState);
     vi.runAllTimers();
     expect(document.getElementById('changelog-modal')).toBeNull();

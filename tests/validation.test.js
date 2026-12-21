@@ -73,7 +73,7 @@ describe('Schema Validation (validateWeekMenu)', () => {
     expect(validateWeekMenu(missingName).valid).toBe(false);
   });
 
-  it('rejects dishes where custom_fields is not an array', () => {
+  it('rejects dishes where custom_fields is neither an array nor an object', () => {
     const badCustomFields = [
       {
         date: '2026-10-05',
@@ -81,6 +81,12 @@ describe('Schema Validation (validateWeekMenu)', () => {
       }
     ];
     expect(validateWeekMenu(badCustomFields).valid).toBe(false);
+
+    // Kompakte Form aus dem eigenen Cache
+    const compactFields = [
+      { date: '2026-10-05', dishes: [{ id: '123', name_de: 'Pasta', custom_fields: { ort_id: '201' } }] }
+    ];
+    expect(validateWeekMenu(compactFields).valid).toBe(true);
   });
 
   it('enforces requireNonEmptyDays when option is set', () => {

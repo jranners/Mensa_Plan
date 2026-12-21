@@ -10,10 +10,10 @@ import {
   getDishComponentsList,
   cleanDishNameForFavorite
 } from '../lib/dish.js';
-import { getDishDietType } from '../lib/diet.js';
+import { getDishDietType, dishContainsExcludedMeat } from '../lib/diet.js';
 import { getDishAllergens, shouldExcludeDish } from '../lib/allergens.js';
 import { getCanteenKeyFromDish } from '../lib/canteen-match.js';
-import { formatDateSelector } from '../lib/dates.js';
+import { formatDateHeader } from '../lib/dates.js';
 import { escapeHtml } from '../lib/html.js';
 import { getIconHTML } from './icons.js';
 import { showToast, copyTextToClipboard } from './toast.js';
@@ -167,119 +167,45 @@ export function renderTrayBar(state) {
   const isExpanded = Boolean(state.trayExpanded);
 
   const itemsListHTML = summary.items
-    .map((item) => {
-      const priceStr = item.isDiscountedSide
-        ? `<span class="text-emerald-600 dark:text-emerald-400 font-bold text-[11px]">${escapeHtml(t.trayIncludedSide)}</span>`
-        : `<span class="font-bold text-xs text-text-heading dark:text-white">${formatPrice(item.effectivePrice)}</span>`;
-      return `
-        <div class="flex items-center justify-between gap-2 py-1.5 border-b border-black/[0.05] dark:border-white/[0.06] last:border-0">
-          <div class="min-w-0 flex-1">
-            <p class="text-xs font-semibold text-text-heading dark:text-slate-100 truncate">${escapeHtml(item.mealName)}</p>
-          </div>
-          <div class="flex items-center gap-2 shrink-0">
-            ${priceStr}
-            <button
-              type="button"
-              data-action="tray-remove-item"
-              data-dish-key="${escapeHtml(item.key)}"
-              aria-label="${escapeHtml(t.trayRemoveAria)}: ${escapeHtml(item.mealName)}"
-              class="w-7 h-7 rounded-full hover:bg-rose-500/10 text-slate-400 hover:text-rose-500 flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-price-badge"
-            >
-              <span class="text-[14px] flex items-center">${getIconHTML('close')}</span>
-            </button>
-          </div>
-        </div>
-      `;
-    })
+    .map(
+      (item) => `
+        <li class="flex items-center justify-between gap-2">
+          <span class="min-w-0 flex-1 break-words text-[14px] leading-snug">${escapeHtml(item.mealName)}</span>
+          <span class="shrink-0 text-[14px] ${item.isDiscountedSide ? 'text-vegan dark:text-vegan-dark' : 'font-bold'}">${escapeHtml(item.isDiscountedSide ? t.trayIncludedSide : formatPrice(item.effectivePrice))}</span>
+          <button type="button" data-action="tray-remove-item" data-dish-key="${escapeHtml(item.key)}" aria-label="${escapeHtml(t.trayRemoveAria)}: ${escapeHtml(item.mealName)}" class="icon-btn">${getIconHTML('close')}</button>
+        </li>`
+    )
     .join('');
 
-  const allergensLineHTML =
-    summary.unionAllergens.length > 0
-      ? `<div class="mt-2 pt-2 border-t border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-          <span>${escapeHtml(t.allergensLabel)} <strong class="text-slate-700 dark:text-slate-200">${escapeHtml(summary.unionAllergens.join(', '))}</strong></span>
-        </div>`
-      : '';
+  const detailsHTML = isExpanded
+    ? `
+      <div id="tray-details" class="max-h-[50vh] overflow-y-auto border-b border-line py-2 pl-4 pr-2 dark:border-nightline">
+        <ul class="divide-y divide-line dark:divide-nightline">${itemsListHTML}</ul>
+        ${
+          summary.unionAllergens.length > 0
+            ? `<p class="mt-2 text-[13px] leading-snug text-muted dark:text-nightmuted">${escapeHtml(t.allergensLabel)} ${escapeHtml(summary.unionAllergens.join(', '))}</p>`
+            : ''
+        }
+        <div class="mt-2 flex flex-wrap gap-2">
+          <button type="button" data-action="tray-share" class="btn btn-secondary">${getIconHTML('share', 'text-[18px]')}${escapeHtml(t.trayShareBtn)}</button>
+          <button type="button" data-action="tray-clear" class="btn btn-secondary">${escapeHtml(t.trayClearBtn)}</button>
+        </div>
+      </div>`
+    : '';
 
+  // Der Abstandhalter hält das Seitenende über dem festen Balken sichtbar
   container.innerHTML = `
-    <aside
-      id="tray-bar"
-      aria-label="${escapeHtml(t.trayTitle)}"
-      class="fixed bottom-3 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1.5rem)] max-w-md md:max-w-lg bg-white/95 dark:bg-[#122338]/95 backdrop-blur-md rounded-2xl border border-primary/15 dark:border-price-badge/30 shadow-2xl px-4 py-3 transition-all"
-    >
-      ${
-        isExpanded
-          ? `
-        <div class="mb-2.5 max-h-48 overflow-y-auto pr-1 hide-scrollbar">
-          <div class="flex items-center justify-between mb-1.5">
-            <span class="text-xs font-extrabold uppercase tracking-wider text-primary dark:text-price-badge flex items-center gap-1.5">
-              <span class="text-[15px] flex items-center">${getIconHTML('tray')}</span>
-              ${escapeHtml(t.trayTitle)} (${summary.items.length})
-            </span>
-            <div class="flex items-center gap-1.5">
-              <button
-                type="button"
-                data-action="tray-share"
-                class="px-2.5 py-1 rounded-lg bg-primary/10 hover:bg-primary/20 dark:bg-white/10 dark:hover:bg-white/15 text-[11px] font-bold text-primary dark:text-white flex items-center gap-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-price-badge"
-              >
-                <span class="text-[13px] flex items-center">${getIconHTML('share')}</span>
-                ${escapeHtml(t.trayShareBtn)}
-              </button>
-              <button
-                type="button"
-                data-action="tray-clear"
-                class="px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-[11px] font-bold text-rose-600 dark:text-rose-400 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-price-badge"
-              >
-                ${escapeHtml(t.trayClearBtn)}
-              </button>
-            </div>
-          </div>
-          ${itemsListHTML}
-          ${allergensLineHTML}
-        </div>
-      `
-          : ''
-      }
-      <div class="flex items-center justify-between gap-3">
-        <button
-          type="button"
-          data-action="tray-expand-toggle"
-          aria-expanded="${isExpanded ? 'true' : 'false'}"
-          class="flex items-center gap-2.5 text-left min-w-0 flex-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-price-badge rounded-lg"
-        >
-          <span class="w-8 h-8 rounded-xl bg-primary text-price-badge dark:bg-price-badge dark:text-primary font-extrabold text-xs flex items-center justify-center shrink-0 shadow-xs">
-            ${summary.items.length}
-          </span>
-          <div class="min-w-0 flex-1">
-            <div class="flex items-center gap-1.5">
-              <span class="font-headline font-bold text-sm text-text-heading dark:text-white truncate">${escapeHtml(t.trayTitle)}</span>
-              <span class="text-slate-400 dark:text-slate-400 text-[14px] flex items-center transition-transform ${isExpanded ? 'rotate-180' : ''}">${getIconHTML('expand_more')}</span>
-            </div>
-            <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-              ${summary.items.map((i) => i.mealName).join(' + ')}
-            </p>
-          </div>
-        </button>
-        <div class="flex items-center gap-2 shrink-0">
-          <span class="bg-price-badge text-primary font-extrabold text-sm px-3 py-1.5 rounded-xl shadow-xs">
-            ${formatPrice(summary.totalPrice)}
-          </span>
-          ${
-            !isExpanded
-              ? `
-            <button
-              type="button"
-              data-action="tray-clear"
-              aria-label="${escapeHtml(t.trayClearBtn)}"
-              title="${escapeHtml(t.trayClearBtn)}"
-              class="w-8 h-8 rounded-full hover:bg-slate-100 dark:hover:bg-white/10 text-slate-400 hover:text-rose-500 flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-price-badge"
-            >
-              <span class="text-[16px] flex items-center">${getIconHTML('close')}</span>
-            </button>
-          `
-              : ''
-          }
-        </div>
-      </div>
+    <div class="h-24" aria-hidden="true"></div>
+    <aside id="tray-bar" aria-label="${escapeHtml(t.trayTitle)}" class="fixed inset-x-3 bottom-3 z-40 mx-auto max-w-lg overflow-hidden rounded-lg border border-anthracite bg-card dark:border-nightline dark:bg-nightraised">
+      ${detailsHTML}
+      <button type="button" data-action="tray-expand-toggle" aria-expanded="${isExpanded ? 'true' : 'false'}" class="flex min-h-[56px] w-full items-center justify-between gap-3 px-4 py-2 text-left">
+        <span class="min-w-0 flex-1">
+          <span class="block text-[15px] font-medium leading-snug">${escapeHtml(t.trayTitle)} (${summary.items.length})</span>
+          <span class="block truncate text-[13px] text-muted dark:text-nightmuted">${escapeHtml(summary.items.map((i) => i.mealName).join(' + '))}</span>
+        </span>
+        <span class="shrink-0 text-[17px] font-bold">${formatPrice(summary.totalPrice)}</span>
+        <span class="flex shrink-0 text-[20px]">${getIconHTML(isExpanded ? 'expand_more' : 'expand_less')}</span>
+      </button>
     </aside>
   `;
 }
@@ -294,12 +220,12 @@ export async function shareTraySummary(state) {
   if (trayItems.length === 0) return;
   const t = state.translations[state.lang];
   const summary = computeTraySummary(trayItems, state.tariff, state.activeDate);
-  const dateObj = formatDateSelector(state.activeDate, state.todayIso, state.lang);
   const lines = summary.items.map((item) => {
     const p = item.isDiscountedSide ? t.trayIncludedSide : formatPrice(item.effectivePrice);
-    return `• ${item.mealName} (${p})`;
+    return `- ${item.mealName} (${p})`;
   });
-  const text = `🍽️ ${t.trayTitle} (${dateObj.dayName}, ${dateObj.dayNum}):\n${lines.join('\n')}\n∑ ${formatPrice(summary.totalPrice)}`;
+  const dateLabel = formatDateHeader(state.activeDate, state.lang);
+  const text = `${t.trayTitle}, ${dateLabel}:\n${lines.join('\n')}\n= ${formatPrice(summary.totalPrice)}`;
 
   if (navigator.share) {
     try {
@@ -335,11 +261,12 @@ export async function shareCanteenDayPlan(state, canteenKey) {
       if (state.diet === 'vegetarian' && dType !== 'vegan' && dType !== 'vegetarian') return false;
     }
     if (shouldExcludeDish(dish, state.allergies)) return false;
-    return true;
+    return !dishContainsExcludedMeat(dish, state.excludedMeats);
   });
 
   if (matchingDishes.length === 0) return;
 
+  const t = state.translations[state.lang];
   const seenNames = new Set();
   const bulletLines = [];
   for (const dish of matchingDishes) {
@@ -349,22 +276,24 @@ export async function shareCanteenDayPlan(state, canteenKey) {
 
     const name = getDishDisplayName(dish, state.lang);
     const dType = getDishDietType(dish);
-    const emoji = dType === 'vegan' ? '🌱' : dType === 'vegetarian' ? '🧀' : '🍖';
     const price = getDishPrice(dish, state.tariff);
-    const priceStr = price != null ? ` (${formatPrice(price)})` : '';
-    bulletLines.push(`• ${emoji} ${name}${priceStr}`);
+    const details = [
+      dType === 'vegan' ? t.veganLabel : dType === 'vegetarian' ? t.vegetarianLabel : '',
+      price > 0 ? formatPrice(price) : ''
+    ].filter(Boolean);
+    bulletLines.push(`- ${name}${details.length > 0 ? ` (${details.join(', ')})` : ''}`);
   }
 
-  const dateObj = formatDateSelector(state.activeDate, state.todayIso, state.lang);
+  const dateLabel = formatDateHeader(state.activeDate, state.lang);
   const url = new URL(window.location.origin + window.location.pathname);
   url.searchParams.set('canteen', canteenKey);
   url.searchParams.set('date', state.activeDate);
 
-  const shareText = `🍽️ ${canteen.name} – ${dateObj.dayName}, ${dateObj.dayNum}:\n${bulletLines.join('\n')}\n🔗 ${url.toString()}`;
+  const shareText = `${canteen.name}, ${dateLabel}:\n${bulletLines.join('\n')}\n${url.toString()}`;
 
   if (navigator.share) {
     try {
-      await navigator.share({ title: `${canteen.name} (${dateObj.dayNum})`, text: shareText });
+      await navigator.share({ title: `${canteen.name}, ${dateLabel}`, text: shareText });
       return;
     } catch (err) {
       if (err.name === 'AbortError') return;
@@ -395,8 +324,10 @@ export function generateDishIcsContent(dish, isoDate, canteenKey, state) {
   const servingTime = parseDishServingTime(dish);
   const startHour = servingTime ? Math.floor(servingTime.startHour) : 12;
   const startMin = servingTime ? Math.round((servingTime.startHour % 1) * 60) : 0;
-  const endHour = servingTime ? Math.min(Math.floor(servingTime.endHour), startHour + 1) : 13;
-  const endMin = servingTime ? Math.round((servingTime.endHour % 1) * 60) : 0;
+  // Eine Stunde, höchstens bis zum Ende der Ausgabe
+  const end = servingTime ? Math.min(servingTime.endHour, servingTime.startHour + 1) : 13;
+  const endHour = Math.floor(end);
+  const endMin = Math.round((end % 1) * 60);
 
   const dateCompact = String(isoDate || '').replace(/-/g, '');
   const pad2 = (n) => String(n).padStart(2, '0');
@@ -410,10 +341,10 @@ export function generateDishIcsContent(dish, isoDate, canteenKey, state) {
 
   const descParts = [];
   if (components.length > 0) descParts.push(components.join(', '));
-  if (priceStr) descParts.push(`Preis: ${priceStr}`);
-  const description = descParts.join(' | ').replace(/\r?\n/g, '\\n');
+  if (priceStr) descParts.push(`${lang === 'en' ? 'Price' : 'Preis'}: ${priceStr}`);
+  const description = descParts.join(' | ');
 
-  const escapeIcs = (str) => String(str || '').replace(/([,;\\])/g, '\\$1');
+  const escapeIcs = (str) => String(str || '').replace(/([,;\\])/g, '\\$1').replace(/\r?\n/g, '\\n');
 
   return [
     'BEGIN:VCALENDAR',

@@ -4,8 +4,8 @@
   "description": "Schlichter und schneller Speiseplan für die Mensen des Kölner Studierendenwerks.",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#f3f7fb",
-  "theme_color": "#143d59",
+  "background_color": "#FFD600",
+  "theme_color": "#FFD600",
   "orientation": "portrait-primary",
   "icons": [
     {

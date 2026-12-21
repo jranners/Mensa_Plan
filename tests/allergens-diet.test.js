@@ -10,7 +10,13 @@ import {
   shouldExcludeDish,
   parseAllergensNamesMap
 } from '../src/lib/allergens.js';
-import { getDishDietType, getDishMeatIcons, dishContainsPork } from '../src/lib/diet.js';
+import {
+  getDishDietType,
+  getDishMeatIcons,
+  dishContainsPork,
+  getDishExtraLabels,
+  dishContainsExcludedMeat
+} from '../src/lib/diet.js';
 import { getCustomFields, stripAllergenCodes, cleanDPName, isPureDessert } from '../src/lib/dish.js';
 
 describe('isValidAllergenCode', () => {
@@ -60,6 +66,28 @@ describe('getDishDietType & Meat Helpers (Bug D-02)', () => {
     expect(getDishDietType({ name_de: 'Käsespätzle (vegetarisch)', custom_fields: [] })).toBe('vegetarian');
     expect(getDishDietType({ custom_fields: [{ field_id: 'menu_type', value: 'QUERBEET VEGAN ST' }] })).toBe('vegan');
     expect(getDishDietType({ name_de: 'Rindergulasch', custom_fields: [] })).toBe('all');
+  });
+
+  it('wertet Zusatzkennzeichen neutral und jede Tierart als nicht vegetarisch', () => {
+    const withIcon = (value) => ({ name_de: 'Testgericht', custom_fields: [{ field_id: 'food_icon', value }] });
+    expect(getDishDietType(withIcon('VGN,A'))).toBe('vegan');
+    expect(getDishDietType(withIcon('VGN,RK'))).toBe('vegan');
+    expect(getDishDietType(withIcon('VGN/F'))).toBe('all');
+    expect(getDishDietType(withIcon('L'))).toBe('all');
+    expect(getDishDietType(withIcon('W'))).toBe('all');
+    expect(getDishExtraLabels(withIcon('VGN,A,RK')).map((l) => l.key)).toEqual(['labelAlcohol', 'labelKnolle']);
+    expect(getDishMeatIcons(withIcon('L,NL')).map((l) => l.key)).toEqual(['speciesLamb', 'speciesNeuland']);
+  });
+
+  it('schließt abgewählte Fleischarten aus, Schwein zusätzlich über Name und Allergencode', () => {
+    const poultry = { name_de: 'Hähnchenbrust', custom_fields: [{ field_id: 'food_icon', value: 'G' }] };
+    const speck = { name_de: 'Bratkartoffeln mit Speck', custom_fields: [] };
+    expect(dishContainsExcludedMeat(poultry, ['G'])).toBe(true);
+    expect(dishContainsExcludedMeat(poultry, ['S', 'R', 'F'])).toBe(false);
+    expect(dishContainsExcludedMeat(speck, ['S'])).toBe(true);
+    expect(dishContainsExcludedMeat(speck, ['G'])).toBe(false);
+    expect(dishContainsExcludedMeat(speck, [])).toBe(false);
+    expect(dishContainsExcludedMeat(speck, undefined)).toBe(false);
   });
 
   it('detects meat icons and pork content accurately', () => {

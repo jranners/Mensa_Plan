@@ -92,23 +92,14 @@ export function showUpdateDialog(registration, state, modalState) {
   modal.setAttribute('role', 'dialog');
   modal.setAttribute('aria-modal', 'true');
   modal.setAttribute('aria-labelledby', 'update-modal-title');
-  modal.className = 'fixed inset-0 z-[60] bg-black/50 flex items-center justify-center p-4 animate-fade-in';
+  modal.className = 'dialog-overlay animate-fade-in';
   modal.innerHTML = `
-    <div class="bg-white dark:bg-[#122338] border border-black/[0.08] dark:border-white/[0.08] rounded-2xl max-w-sm w-full p-6 shadow-2xl flex flex-col items-center text-center animate-zoom-in">
-      <div class="w-12 h-12 bg-price-badge/20 text-yellow-700 dark:text-price-badge rounded-full flex items-center justify-center mb-4">
-        <span class="text-2xl flex items-center">${getIconHTML('system_update')}</span>
-      </div>
-      <h3 id="update-modal-title" class="font-headline font-bold text-lg text-text-heading dark:text-white mb-2">${escapeHtml(t.updateTitle)}</h3>
-      <p class="font-body-md text-xs text-on-surface-variant dark:text-slate-300 mb-6 leading-relaxed">
-        ${escapeHtml(t.updateDesc)}
-      </p>
-      <div class="flex gap-3 w-full">
-        <button type="button" id="update-later-btn" class="flex-1 py-2.5 px-4 rounded-xl font-label-md text-xs border border-black/[0.1] dark:border-white/[0.1] text-on-surface-variant dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-price-badge">
-          ${escapeHtml(t.updateLaterBtn)}
-        </button>
-        <button type="button" id="update-now-btn" class="flex-1 py-2.5 px-4 rounded-xl font-label-md text-xs bg-price-badge text-primary font-bold shadow-md hover:brightness-105 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-          ${escapeHtml(t.updateNowBtn)}
-        </button>
+    <div class="dialog-panel p-4">
+      <h2 id="update-modal-title" class="dialog-title">${escapeHtml(t.updateTitle)}</h2>
+      <p class="mt-2 text-[15px] leading-snug">${escapeHtml(t.updateDesc)}</p>
+      <div class="mt-4 flex flex-wrap gap-2">
+        <button type="button" id="update-now-btn" class="btn btn-primary">${escapeHtml(t.updateNowBtn)}</button>
+        <button type="button" id="update-later-btn" class="btn btn-secondary">${escapeHtml(t.updateLaterBtn)}</button>
       </div>
     </div>
   `;
@@ -175,8 +166,9 @@ export function checkUpdatedToast(state) {
  * Exported as an explicit initializer (no top-level side effects on import).
  *
  * @param {() => Promise<void>} onPullRefresh
+ * @param {object} state
  */
-export function initPullToRefresh(onPullRefresh) {
+export function initPullToRefresh(onPullRefresh, state) {
   if (typeof document === 'undefined') return;
   let startY = 0;
   let pulling = false;
@@ -186,8 +178,9 @@ export function initPullToRefresh(onPullRefresh) {
   indicator.id = 'ptr-indicator';
   indicator.setAttribute('aria-hidden', 'true');
   indicator.className =
-    'fixed top-0 left-1/2 -translate-x-1/2 z-50 bg-primary dark:bg-price-badge text-white dark:text-primary px-4 py-1.5 rounded-b-xl shadow-md text-xs font-bold transition-transform duration-200 -translate-y-full flex items-center gap-1.5 pointer-events-none';
-  indicator.innerHTML = `<span class="animate-spin text-[14px] flex items-center">${getIconHTML('refresh')}</span><span>Aktualisiere…</span>`;
+    'fixed left-1/2 top-0 z-50 flex items-center gap-2 rounded-b-lg bg-anthracite px-4 py-2 text-[14px] text-white transition-transform duration-150';
+  indicator.style.transform = 'translate(-50%, -100%)';
+  indicator.innerHTML = `${getIconHTML('refresh', 'text-[16px]')}<span id="ptr-indicator-text"></span>`;
   document.body.appendChild(indicator);
 
   window.addEventListener(
@@ -196,6 +189,8 @@ export function initPullToRefresh(onPullRefresh) {
       if (window.scrollY <= 0 && e.touches.length === 1) {
         startY = e.touches[0].clientY;
         pulling = true;
+        const label = document.getElementById('ptr-indicator-text');
+        if (label) label.textContent = state.translations[state.lang].updatingBtn;
       }
     },
     { passive: true }
@@ -243,16 +238,15 @@ export function initPullToRefresh(onPullRefresh) {
   );
 }
 
-export const CHANGELOG_VERSION = 'v63';
+export const CHANGELOG_VERSION = 'v77';
 
 /**
  * Displays the "What's New?" Changelog modal (`#changelog-modal`) upon first start of a major release.
  *
  * @param {object} state
  * @param {object} modalState
- * @param {(() => void) | null} onOpenStats
  */
-export function showChangelogModal(state, modalState, onOpenStats = null) {
+export function showChangelogModal(state, modalState) {
   if (typeof document === 'undefined') return;
   if (document.getElementById('changelog-modal')) return;
 
@@ -262,74 +256,31 @@ export function showChangelogModal(state, modalState, onOpenStats = null) {
   modal.setAttribute('role', 'dialog');
   modal.setAttribute('aria-modal', 'true');
   modal.setAttribute('aria-labelledby', 'changelog-modal-title');
-  modal.className =
-    'fixed inset-0 z-[65] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in';
+  modal.className = 'dialog-overlay animate-fade-in';
+
+  const features = [
+    [t.changelogFeat1Title, t.changelogFeat1Desc],
+    [t.changelogFeat2Title, t.changelogFeat2Desc],
+    [t.changelogFeat3Title, t.changelogFeat3Desc]
+  ];
 
   modal.innerHTML = `
-    <div class="bg-white dark:bg-[#0b1926] border border-black/[0.08] dark:border-white/[0.08] rounded-3xl max-w-md w-full p-6 shadow-2xl flex flex-col gap-4 max-h-[88vh] overflow-y-auto hide-scrollbar animate-zoom-in">
-      <div class="flex items-center justify-between">
-        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-price-badge/20 text-yellow-800 dark:text-price-badge border border-price-badge/30">
-          ${escapeHtml(t.changelogBadge)}
-        </span>
-        <button type="button" id="changelog-x-btn" aria-label="${escapeHtml(t.closeBtn)}" class="w-8 h-8 rounded-full flex items-center justify-center text-on-surface-variant dark:text-slate-400 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-price-badge">
-          ${getIconHTML('close', 'text-lg')}
-        </button>
+    <div class="dialog-panel">
+      <div class="dialog-head">
+        <h2 id="changelog-modal-title" class="dialog-title">${escapeHtml(t.changelogTitle)}</h2>
+        <button type="button" id="changelog-x-btn" aria-label="${escapeHtml(t.closeBtn)}" class="icon-btn">${getIconHTML('close')}</button>
       </div>
-
-      <div class="flex flex-col gap-1">
-        <h3 id="changelog-modal-title" class="text-xl font-bold font-headline text-text-heading dark:text-white leading-tight">
-          ${escapeHtml(t.changelogTitle)}
-        </h3>
-        <p class="text-xs text-on-surface-variant dark:text-slate-400 leading-relaxed">
-          ${escapeHtml(t.changelogSubtitle)}
-        </p>
+      <div class="flex-1 overflow-y-auto px-4 py-3">
+        ${features
+          .map(
+            ([title, desc]) => `
+          <h3 class="mt-3 text-[16px] font-medium first:mt-0">${escapeHtml(title)}</h3>
+          <p class="mt-0.5 text-[15px] leading-snug">${escapeHtml(desc)}</p>`
+          )
+          .join('')}
       </div>
-
-      <div class="flex flex-col gap-2.5">
-        <div class="bg-slate-50 dark:bg-[#122338] p-3.5 rounded-2xl border border-black/[0.04] dark:border-white/[0.06] flex flex-col gap-1">
-          <div class="text-xs font-bold text-text-heading dark:text-white flex items-center gap-1.5">
-            ${escapeHtml(t.changelogFeat1Title)}
-          </div>
-          <p class="text-[11px] text-on-surface-variant dark:text-slate-400 leading-relaxed">
-            ${escapeHtml(t.changelogFeat1Desc)}
-          </p>
-        </div>
-
-        <div class="bg-slate-50 dark:bg-[#122338] p-3.5 rounded-2xl border border-black/[0.04] dark:border-white/[0.06] flex flex-col gap-1">
-          <div class="text-xs font-bold text-text-heading dark:text-white flex items-center gap-1.5">
-            ${escapeHtml(t.changelogFeat2Title)}
-          </div>
-          <p class="text-[11px] text-on-surface-variant dark:text-slate-400 leading-relaxed">
-            ${escapeHtml(t.changelogFeat2Desc)}
-          </p>
-        </div>
-
-        <div class="bg-slate-50 dark:bg-[#122338] p-3.5 rounded-2xl border border-black/[0.04] dark:border-white/[0.06] flex flex-col gap-1">
-          <div class="text-xs font-bold text-text-heading dark:text-white flex items-center gap-1.5">
-            ${escapeHtml(t.changelogFeat3Title)}
-          </div>
-          <p class="text-[11px] text-on-surface-variant dark:text-slate-400 leading-relaxed">
-            ${escapeHtml(t.changelogFeat3Desc)}
-          </p>
-        </div>
-
-        <div class="bg-slate-50 dark:bg-[#122338] p-3.5 rounded-2xl border border-black/[0.04] dark:border-white/[0.06] flex flex-col gap-1">
-          <div class="text-xs font-bold text-text-heading dark:text-white flex items-center gap-1.5">
-            ${escapeHtml(t.changelogFeat4Title)}
-          </div>
-          <p class="text-[11px] text-on-surface-variant dark:text-slate-400 leading-relaxed">
-            ${escapeHtml(t.changelogFeat4Desc)}
-          </p>
-        </div>
-      </div>
-
-      <div class="flex gap-2.5 pt-1">
-        <button type="button" id="changelog-stats-btn" class="flex-1 py-3 px-3 rounded-xl border border-black/[0.1] dark:border-white/[0.1] text-xs font-bold text-on-surface-variant dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-price-badge">
-          ${escapeHtml(t.changelogStatsBtn)}
-        </button>
-        <button type="button" id="changelog-close-btn" class="flex-1 py-3 px-3 rounded-xl bg-price-badge text-primary text-xs font-extrabold shadow-md hover:brightness-105 active:scale-95 transition-all cursor-pointer flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-          ${escapeHtml(t.changelogCloseBtn)}
-        </button>
+      <div class="border-t border-line p-4 dark:border-nightline">
+        <button type="button" id="changelog-close-btn" class="btn btn-primary w-full">${escapeHtml(t.changelogCloseBtn)}</button>
       </div>
     </div>
   `;
@@ -360,13 +311,6 @@ export function showChangelogModal(state, modalState, onOpenStats = null) {
 
   document.getElementById('changelog-x-btn')?.addEventListener('click', dismiss);
   document.getElementById('changelog-close-btn')?.addEventListener('click', dismiss);
-
-  document.getElementById('changelog-stats-btn')?.addEventListener('click', () => {
-    dismiss();
-    if (typeof onOpenStats === 'function') {
-      onOpenStats();
-    }
-  });
 }
 
 /**
@@ -375,9 +319,8 @@ export function showChangelogModal(state, modalState, onOpenStats = null) {
  *
  * @param {object} state
  * @param {object} modalState
- * @param {(() => void) | null} onOpenStats
  */
-export function checkChangelogPrompt(state, modalState, onOpenStats = null) {
+export function checkChangelogPrompt(state, modalState) {
   if (state.isFirstVisit) return;
   if (localStorage.getItem('kstw_changelog_seen') === CHANGELOG_VERSION) return;
   if (document.getElementById('changelog-modal')) return;
@@ -386,7 +329,7 @@ export function checkChangelogPrompt(state, modalState, onOpenStats = null) {
     if (state.isFirstVisit) return;
     if (localStorage.getItem('kstw_changelog_seen') === CHANGELOG_VERSION) return;
     if (document.getElementById('changelog-modal')) return;
-    showChangelogModal(state, modalState, onOpenStats);
+    showChangelogModal(state, modalState);
   }, 600);
 }
 

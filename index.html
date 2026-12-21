@@ -2,13 +2,14 @@
 <html class="light" lang="de">
 <head>
     <meta charset="utf-8"/>
-    <meta name="theme-color" content="#00273e"/>
+    <meta name="theme-color" content="#FFD600"/>
     <script src="theme-init.js"></script>
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.supabase.co https://*.kstw.de; connect-src 'self' https://*.supabase.co; base-uri 'self'; form-action 'self'; manifest-src 'self';"/>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
     <title>KStW Mensaplan</title>
-    
-    <!-- PWA Meta Tags -->
+    <meta name="description" content="Speiseplan der Mensen des Kölner Studierendenwerks (inoffizielle App)."/>
+
+    <!-- PWA -->
     <meta name="mobile-web-app-capable" content="yes"/>
     <meta name="apple-mobile-web-app-capable" content="yes"/>
     <meta name="apple-mobile-web-app-status-bar-style" content="default"/>
@@ -16,384 +17,251 @@
     <link rel="apple-touch-icon" href="icons/icon-192.png"/>
     <link rel="manifest" href="manifest.json"/>
 
-    <!-- Fonts & Icons -->
-    <link href="fonts.css" rel="stylesheet"/>
-
-    <link href="styles.css" rel="stylesheet"/>
-    <!-- Splash Screen critical styles (inline for instant rendering) -->
+    <!-- Startbild: muss vor styles.css stimmen, daher hier und nicht in input.css -->
     <style>
+        html { background: #F6F6F3; }
+        html.dark { background: #1B1C1C; }
+        body { margin: 0; }
         #app-splash {
             position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background-color: #143d59;
+            inset: 0;
+            z-index: 80;
             display: flex;
-            flex-direction: column;
             align-items: center;
             justify-content: center;
-            z-index: 80;
-            opacity: 1;
-            transition: opacity 0.5s ease;
+            background: #FFD600;
+            transition: opacity 0.15s linear;
         }
-        #app-splash.fade-out {
-            opacity: 0;
-            pointer-events: none;
-        }
-        .splash-logo {
-            height: 64px;
-            width: auto;
-            object-fit: contain;
-            margin-bottom: 16px;
-            animation: splash-pulse 2s infinite ease-in-out;
-        }
-        .splash-title {
-            color: #ffffff;
-            font-size: 24px;
-            font-weight: bold;
-            letter-spacing: 0.05em;
-            margin-bottom: 24px;
-            font-family: 'Hanken Grotesk', sans-serif;
-        }
-        .splash-spinner {
-            width: 32px;
-            height: 32px;
-            border: 4px solid rgba(255, 255, 255, 0.2);
-            border-top: 4px solid #ffffff;
-            border-radius: 50%;
-            animation: splash-spin 1s linear infinite;
-        }
-        @keyframes splash-pulse {
-            0%, 100% { opacity: 0.6; }
-            50% { opacity: 1; }
-        }
-        @keyframes splash-spin {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
-        }
+        .dark #app-splash { background: #1B1C1C; }
+        #app-splash.fade-out { opacity: 0; pointer-events: none; }
+        #app-splash img { height: 88px; width: auto; }
+        #app-splash .splash-dark, .dark #app-splash .splash-light { display: none; }
+        .dark #app-splash .splash-dark { display: block; }
     </style>
+
+    <link rel="preload" href="styles.css" as="style"/>
+    <link rel="preload" href="fonts/ubuntu-latin-400.woff2" as="font" type="font/woff2" crossorigin/>
+    <link rel="preload" href="fonts/ubuntu-latin-500.woff2" as="font" type="font/woff2" crossorigin/>
+
+    <!-- Alle Module des Startpfads, sonst lädt der Browser sie stufenweise nacheinander -->
+    <link rel="modulepreload" href="app.js"/>
+    <link rel="modulepreload" href="data/allergens.js"/>
+    <link rel="modulepreload" href="data/canteens.js"/>
+    <link rel="modulepreload" href="data/icons.js"/>
+    <link rel="modulepreload" href="data/translations.js"/>
+    <link rel="modulepreload" href="src/lib/a11y.js"/>
+    <link rel="modulepreload" href="src/lib/allergens.js"/>
+    <link rel="modulepreload" href="src/lib/canteen-match.js"/>
+    <link rel="modulepreload" href="src/lib/dates.js"/>
+    <link rel="modulepreload" href="src/lib/diet.js"/>
+    <link rel="modulepreload" href="src/lib/dish.js"/>
+    <link rel="modulepreload" href="src/lib/filters.js"/>
+    <link rel="modulepreload" href="src/lib/hours.js"/>
+    <link rel="modulepreload" href="src/lib/html.js"/>
+    <link rel="modulepreload" href="src/lib/lifecycle.js"/>
+    <link rel="modulepreload" href="src/lib/logger.js"/>
+    <link rel="modulepreload" href="src/lib/notices.js"/>
+    <link rel="modulepreload" href="src/lib/storage.js"/>
+    <link rel="modulepreload" href="src/lib/theme.js"/>
+    <link rel="modulepreload" href="src/lib/validation.js"/>
+    <link rel="modulepreload" href="src/ui/cards.js"/>
+    <link rel="modulepreload" href="src/ui/feed.js"/>
+    <link rel="modulepreload" href="src/ui/icons.js"/>
+    <link rel="modulepreload" href="src/ui/modals.js"/>
+    <link rel="modulepreload" href="src/ui/settings.js"/>
+    <link rel="modulepreload" href="src/ui/sw-update.js"/>
+    <link rel="modulepreload" href="src/ui/toast.js"/>
+    <link rel="modulepreload" href="src/ui/tray-calendar.js"/>
 </head>
-<body class="w-full flex justify-center text-text-main dark:text-slate-100">
-
-    <!-- Splash Screen -->
+<body>
     <div id="app-splash">
-        <img src="kstw-logo.png" class="splash-logo" alt="KStW Logo"/>
-        <h1 class="splash-title">Mensaplan</h1>
-        <div class="splash-spinner"></div>
+        <img src="kstw-logo-dark.png" class="splash-light" width="65" height="88" alt="KStW Mensaplan"/>
+        <img src="kstw-logo.png" class="splash-dark" width="65" height="88" alt="KStW Mensaplan"/>
     </div>
 
-    <!-- Main Mobile Viewport Container -->
-    <div id="app-container" class="w-full max-w-md md:max-w-6xl min-h-screen md:min-h-[calc(100vh-4rem)] md:my-8 md:rounded-3xl md:border md:border-slate-200/90 dark:md:border-white/[0.08] md:shadow-2xl bg-gradient-to-b from-[#f0f5fa] via-[#f8fafc] to-[#edf2f7] dark:bg-gradient-to-br dark:from-[#08131e] dark:via-[#0f2236] dark:to-[#060d14] dark:border-slate-800 flex flex-col relative sm:border-x sm:border-slate-200/80 dark:sm:border-white/[0.08] shadow-2xl mx-auto pb-safe overflow-hidden">
-        
-        <!-- Top App Bar -->
-        <header class="sticky top-0 w-full z-40 glass-dark text-on-primary flex items-center justify-between px-margin-page h-control-height shadow-sm pt-safe">
-            <div class="flex items-center gap-2.5">
-                <img src="kstw-logo.png" class="h-6 w-auto object-contain" alt="KStW Logo"/>
-                <span id="app-title" class="font-headline text-[18px] font-bold text-on-primary tracking-wide">Mensaplan</span>
-            </div>
-            <div class="flex items-center gap-1.5">
-                <button 
-                  id="today-btn" 
-                  data-action="jump-today" 
-                  aria-label="Zu heute springen"
-                  title="Zu heute springen"
-                  class="px-2.5 py-1 rounded-full text-xs font-bold bg-white/15 hover:bg-white/25 active:scale-95 transition-all text-on-primary flex items-center gap-1 shadow-xs cursor-pointer"
-                >
-                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                    <line x1="16" y1="2" x2="16" y2="6"></line>
-                    <line x1="8" y1="2" x2="8" y2="6"></line>
-                    <line x1="3" y1="10" x2="21" y2="10"></line>
-                  </svg>
-                  <span id="today-btn-text">Heute</span>
-                </button>
-                <button 
-                  id="theme-toggle" 
-                  aria-label="Farbschema wechseln"
-                  class="p-2 rounded-full text-on-primary hover:bg-white/10 active:scale-95 transition-colors flex items-center justify-center cursor-pointer"
-                >
-                  <!-- Mond-Icon (Dark Mode): -->
-                  <svg id="icon-moon" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 hidden dark:block" fill="currentColor" viewBox="0 0 24 24">
-                    <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z"/>
-                  </svg>
-                  <!-- Sonnen-Icon (Light Mode): -->
-                  <svg id="icon-sun" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
-                  </svg>
-                </button>
-                <button id="menu-btn" data-action="open-menu" aria-label="Hauptmenü öffnen" class="hover:bg-white/10 active:scale-95 transition-transform p-1.5 rounded-full flex items-center justify-center text-on-primary cursor-pointer">
-                    <svg class="w-6 h-6" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <line x1="4" y1="6" x2="20" y2="6"></line>
-                        <line x1="4" y1="12" x2="20" y2="12"></line>
-                        <line x1="4" y1="18" x2="20" y2="18"></line>
-                    </svg>
-                </button>
-            </div>
-        </header>
+    <!-- Stylesheets erst nach dem Startbild: so erscheint es, bevor styles.css geladen ist -->
+    <link href="fonts.css" rel="stylesheet"/>
+    <link href="styles.css" rel="stylesheet"/>
 
-        <!-- Main Feed Container -->
-        <main class="flex-1 px-margin-page py-4 flex flex-col gap-4">
-            
-            <!-- Filters Group Row -->
-            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 w-full">
-                <!-- Date Selector Segmented Control -->
-                <section class="w-full md:flex-1 min-w-0">
-                    <div id="date-selector-container" class="flex glass-panel rounded-xl p-1 overflow-x-auto hide-scrollbar gap-1 shadow-sm">
-                        <!-- Dates loaded dynamically -->
+    <div id="app-container" class="flex min-h-screen flex-col">
+
+        <!-- Kopf, Suche und Datumsleiste bleiben zusammen oben stehen -->
+        <div id="app-top" class="sticky top-0 z-40">
+            <header class="bg-sun pt-safe text-ink dark:border-b dark:border-nightline dark:bg-night dark:text-nighttext">
+                <div class="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 pl-4 pr-2">
+                    <div class="flex min-w-0 items-center gap-2.5">
+                        <img src="kstw-logo-dark.png" class="h-9 w-auto dark:hidden" width="27" height="36" alt="Kölner Studierendenwerk"/>
+                        <img src="kstw-logo.png" class="hidden h-9 w-auto dark:block" width="27" height="36" alt="Kölner Studierendenwerk"/>
+                        <h1 id="app-title" class="truncate text-[20px] font-medium">Mensaplan</h1>
                     </div>
-                </section>
-
-                <!-- Dietary Filters toggle -->
-                <section class="w-full md:w-72 md:flex-shrink-0">
-                    <div id="diet-toggle-container" class="flex glass-panel rounded-xl p-1 shadow-sm">
-                        <!-- Diet options loaded dynamically -->
+                    <div class="flex shrink-0 items-center">
+                        <button type="button" id="today-btn" data-action="jump-today" aria-label="Zu heute springen" class="mr-1 hidden min-h-[40px] rounded-full bg-anthracite px-4 text-[14px] font-medium text-white dark:bg-sun dark:text-ink">
+                            <span id="today-btn-text">Heute</span>
+                        </button>
+                        <button type="button" id="search-toggle-btn" data-action="toggle-search" aria-expanded="false" aria-controls="search-container" aria-label="Suche öffnen" class="icon-btn dark:text-nighttext">
+                            <svg class="h-[22px] w-[22px]" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20.5 20.5 16 16"/></svg>
+                        </button>
+                        <button type="button" id="menu-btn" data-action="open-menu" aria-haspopup="dialog" aria-label="Hauptmenü öffnen" class="icon-btn dark:text-nighttext">
+                            <svg class="h-6 w-6" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+                        </button>
                     </div>
-                </section>
+                </div>
+                <div id="search-container" class="mx-auto max-w-6xl px-4 pb-3 empty:hidden"></div>
+            </header>
+            <nav id="date-nav" aria-label="Tag wählen" class="border-b border-line bg-card dark:border-nightline dark:bg-nightcard">
+                <div id="date-selector-container" class="hide-scrollbar mx-auto flex min-h-[48px] max-w-6xl overflow-x-auto px-2"></div>
+            </nav>
+        </div>
+
+        <main class="mx-auto w-full max-w-6xl flex-1 px-4 pb-6">
+            <div id="filter-bar" role="group" aria-label="Speisen filtern" class="hide-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pt-3">
+                <div id="diet-toggle-container" class="flex shrink-0 gap-2"></div>
+                <div id="quick-filter-container" class="flex shrink-0 gap-2 border-l border-line pl-2 empty:hidden dark:border-nightline"></div>
             </div>
-
-            <!-- Quick Filters & Dish Search Row -->
-            <div id="quick-filter-container" class="w-full"></div>
-
-            <!-- Active Date Header -->
-            <div id="active-date-container" class="w-full"></div>
-
-            <!-- Announcement Banner -->
-            <div id="announcement-banner-container" class="w-full"></div>
-
-            <!-- Offline Status Banner -->
-            <div id="offline-banner-container" class="w-full"></div>
-
-            <!-- Active Canteens and Dishes -->
-            <div id="main-feed" class="w-full">
-                <!-- Dishes loaded dynamically -->
-            </div>
+            <div id="active-date-container" class="pt-3 empty:hidden"></div>
+            <div id="announcement-banner-container" class="mt-3 empty:hidden"></div>
+            <div id="offline-banner-container" class="mt-3 empty:hidden"></div>
+            <div id="main-feed"></div>
         </main>
+
+        <footer class="border-t border-line dark:border-nightline">
+            <div class="pb-safe mx-auto max-w-6xl px-4 pt-4 text-[13px] leading-relaxed text-muted dark:text-nightmuted">
+                <p id="footer-text">Inoffizielle App. Speiseplan und Meldungen: Kölner Studierendenwerk. Angaben ohne Gewähr.</p>
+                <a id="footer-link" href="https://www.kstw.de/speiseplan/" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[40px] items-center underline underline-offset-2 hover:text-ink dark:hover:text-white">Offizieller Speiseplan</a>
+            </div>
+        </footer>
     </div>
 
-    <!-- Floating Meal Tray Combinator Bar (Stage 3) -->
+    <!-- Tablett -->
     <div id="tray-bar-container"></div>
 
-    <!-- Onboarding/Settings Overlay (Root Viewport Fixed) -->
-    <div id="onboarding" role="dialog" aria-modal="true" aria-labelledby="onboarding-title" class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center hidden pt-safe pb-safe">
-        <div class="w-full max-w-md h-full md:h-[680px] md:max-h-[90vh] md:rounded-3xl md:shadow-2xl overflow-hidden bg-white dark:bg-[#0b1926] border border-black/[0.08] dark:border-white/[0.08] flex flex-col relative mx-auto">
-            
-            <!-- Onboarding/Settings Header -->
-            <header class="px-margin-page pt-8 pb-4 relative z-10 flex items-center justify-between">
-                <div class="w-8"></div> <!-- Spacer to center title when close button is visible -->
-                <h1 id="onboarding-title" class="font-headline text-[22px] font-bold text-text-heading dark:text-white text-center leading-tight flex-1">
-                    Willkommen bei der KStW Mensa
-                </h1>
-                <button id="close-onboarding-btn" aria-label="Schließen" class="hover:bg-black/5 dark:hover:bg-white/10 p-1.5 rounded-full text-on-surface-variant dark:text-slate-300 hidden flex items-center justify-center">
-                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+    <!-- Einstellungen (auch erster Start) -->
+    <div id="onboarding" role="dialog" aria-modal="true" aria-labelledby="onboarding-title" class="dialog-overlay dialog-overlay-full hidden">
+        <div class="dialog-panel dialog-panel-full pt-safe">
+            <div class="dialog-head">
+                <h2 id="onboarding-title" class="dialog-title">Willkommen beim Mensaplan</h2>
+                <button type="button" id="close-onboarding-btn" aria-label="Schließen" class="icon-btn hidden">
+                    <svg class="h-5 w-5" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
                 </button>
-            </header>
+            </div>
 
-            <!-- Onboarding Settings Body -->
-            <div id="onboarding-content-area" class="flex-1 px-margin-page overflow-y-auto pb-28 flex flex-col gap-6 relative z-10 hide-scrollbar">
-                
-                <!-- Language Selection -->
-                <section id="lang-selector" class="flex justify-center gap-4">
-                    <!-- DE / EN buttons loaded dynamically -->
+            <div id="onboarding-content-area" class="flex-1 overflow-y-auto px-4">
+                <section class="form-section">
+                    <h3 id="onboarding-canteen-title" class="form-title">Mensen</h3>
+                    <p id="onboarding-canteen-hint" class="form-hint"></p>
+                    <div id="canteen-checkbox-list" role="group" aria-labelledby="onboarding-canteen-title" class="mt-2"></div>
                 </section>
 
-                <!-- Canteen Selection -->
-                <section class="bg-slate-50 dark:bg-[#122338] rounded-2xl border border-black/[0.04] dark:border-white/[0.08] p-inset-card shadow-sm">
-                    <h2 id="onboarding-canteen-title" class="font-headline text-[16px] font-bold text-text-heading dark:text-white mb-stack-md">Mensa-Auswahl</h2>
-                    <div id="canteen-checkbox-list" class="flex flex-col gap-1.5 pr-1">
-                        <!-- Checklist loaded dynamically -->
-                    </div>
+                <section class="form-section">
+                    <h3 id="onboarding-diet-title" class="form-title">Ernährung</h3>
+                    <div id="diet-selector" role="group" aria-labelledby="onboarding-diet-title" class="mt-3 flex flex-wrap gap-2"></div>
+                    <div id="meat-exclude-container" class="mt-4 empty:hidden"></div>
                 </section>
 
-                <!-- Dietary Preference -->
-                <section class="flex flex-col gap-stack-sm">
-                    <h2 id="onboarding-diet-title" class="font-headline text-[16px] font-bold text-text-heading dark:text-white px-1">Deine Ernährung</h2>
-                    <div id="diet-selector" class="flex bg-slate-100 dark:bg-[#122338] p-1 rounded-xl border border-black/[0.06] dark:border-white/[0.08]">
-                        <!-- Diet selector buttons loaded dynamically -->
-                    </div>
-                </section>
-
-                <!-- Tariff Preference -->
-                <section class="flex flex-col gap-stack-sm">
-                    <h2 id="onboarding-tariff-title" class="font-headline text-[16px] font-bold text-text-heading dark:text-white px-1">Preistarif</h2>
-                    <div id="tariff-selector" class="grid grid-cols-2 sm:grid-cols-4 gap-1 bg-slate-100 dark:bg-[#122338] p-1 rounded-xl border border-black/[0.06] dark:border-white/[0.08]">
-                        <!-- Tariff selector buttons loaded dynamically -->
-                    </div>
-                </section>
-
-                <!-- Allergens Accordion -->
-                <section class="bg-slate-50 dark:bg-[#122338] rounded-2xl border border-black/[0.04] dark:border-white/[0.08] p-inset-card shadow-sm">
-                    <details id="allergen-details-accordion" class="group">
-                        <summary class="flex justify-between items-center font-headline text-[16px] font-bold text-text-heading dark:text-white cursor-pointer list-none select-none py-0.5">
-                            <span class="flex items-center gap-2">
-                                <span id="onboarding-allergen-icon" class="flex items-center"></span>
-                                <span id="onboarding-allergen-title">Allergene & Unverträglichkeiten</span>
-                            </span>
-                            <span id="onboarding-allergen-arrow" class="flex items-center"></span>
+                <section class="form-section">
+                    <h3 id="onboarding-allergen-title" class="form-title">Allergene</h3>
+                    <p id="onboarding-allergen-desc" class="form-hint"></p>
+                    <details id="allergen-details-accordion" class="group mt-2">
+                        <summary class="form-row justify-between">
+                            <span id="allergen-summary-text"></span>
+                            <span id="onboarding-allergen-arrow" class="flex items-center text-[20px] group-open:rotate-180"></span>
                         </summary>
-                        <div class="flex flex-col gap-2 mt-4">
-                            <p id="onboarding-allergen-desc" class="text-xs text-on-surface-variant dark:text-slate-400 leading-relaxed mb-2">
-                                Wähle die Stoffe aus, auf die du allergisch reagierst. Gerichte mit diesen Stoffen werden automatisch ausgeblendet.
-                            </p>
-                            <div id="allergen-checkbox-list" class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1">
-                                <!-- Loaded dynamically -->
-                            </div>
-                            <div class="mt-4 p-3 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/60 rounded-xl text-[11px] text-amber-800 dark:text-amber-300 leading-relaxed flex gap-2">
-                                <span class="flex-shrink-0 mt-0.5" id="allergen-warning-icon"></span>
-                                <p id="onboarding-allergen-warning">
-                                    Gerichte ohne Allergenangaben werden mit einem Warnhinweis angezeigt und nicht ausgeblendet. Angaben ohne Gewähr – im Zweifel immer das Personal fragen.
-                                </p>
-                            </div>
-                        </div>
+                        <div id="allergen-checkbox-list" class="pt-1"></div>
                     </details>
+                    <p id="onboarding-allergen-warning" class="warn-box mt-3"></p>
                 </section>
 
-                <!-- Install App Card -->
-                <section id="install-promo-card" class="bg-slate-50 dark:bg-[#122338] rounded-2xl border border-black/[0.04] dark:border-white/[0.08] p-inset-card shadow-sm hidden">
-                    <h2 id="install-title" class="font-headline text-[15px] font-bold text-text-heading dark:text-white mb-2 flex items-center gap-1.5">
-                        <span class="inline-flex items-center justify-center text-primary-container dark:text-price-badge" style="width: 18px; height: 18px;"><svg class="w-full h-full" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M12 2v8M12 14v8M4.93 4.93a10 10 0 0 1 14.14 0M7.76 7.76a6 6 0 0 1 8.48 0"/></svg></span>
-                        Mensaplan als App installieren?
-                    </h2>
-                    <p id="install-desc" class="font-body-md text-body-md text-on-surface-variant dark:text-slate-300 leading-relaxed mb-4">
-                        Möchtest du schneller auf deinen Mensaplan zugreifen und ihn auch offline nutzen? Füge ein Icon zu deinem Homescreen hinzu!
-                    </p>
-                    
-                    <!-- Privacy & Specs Badges -->
-                    <div class="grid grid-cols-2 gap-2 mb-4 text-[11px] text-on-surface-variant dark:text-slate-300 font-body-sm">
-                        <div class="flex items-center gap-1.5 bg-white dark:bg-[#0b1926] p-1.5 rounded border border-black/[0.04] dark:border-white/[0.08]">
-                            <span class="inline-flex items-center justify-center text-green-700 dark:text-green-400" style="width: 15px; height: 15px;"><svg class="w-full h-full" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
-                            <span id="badge-privacy">100% DSGVO-konform</span>
-                        </div>
-                        <div class="flex items-center gap-1.5 bg-white dark:bg-[#0b1926] p-1.5 rounded border border-black/[0.04] dark:border-white/[0.08]">
-                            <span class="inline-flex items-center justify-center text-blue-700 dark:text-blue-400" style="width: 15px; height: 15px;"><svg class="w-full h-full" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 22H6a2 2 0 0 1-2-2V8l4-4h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2zM14 6v4M10 6v4M7 8v2"/></svg></span>
-                            <span id="badge-size">Sehr klein (&lt; 50 KB)</span>
-                        </div>
-                        <div class="flex items-center gap-1.5 bg-white dark:bg-[#0b1926] p-1.5 rounded border border-black/[0.04] dark:border-white/[0.08]">
-                            <span class="inline-flex items-center justify-center text-orange-700 dark:text-orange-400" style="width: 15px; height: 15px;"><svg class="w-full h-full" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.8 17.8C16.8 15.6 14.6 14 12 14c-1 0-2 .2-2.9.7M8.5 8.5a4 4 0 0 1 6.5-1M3 3l18 18M12 2a10 10 0 1 0 10 10"/></svg></span>
-                            <span id="badge-perms">Keine Berechtigungen</span>
-                        </div>
-                        <div class="flex items-center gap-1.5 bg-white dark:bg-[#0b1926] p-1.5 rounded border border-black/[0.04] dark:border-white/[0.08]">
-                            <span class="inline-flex items-center justify-center text-purple-700 dark:text-purple-400" style="width: 15px; height: 15px;"><svg class="w-full h-full" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14M22 4L12 14.01l-3-3"/></svg></span>
-                            <span id="badge-offline">Offline-fähig</span>
-                        </div>
-                    </div>
-                    
-                    <!-- Actions -->
-                    <div id="install-actions"></div>
+                <section class="form-section">
+                    <h3 id="onboarding-tariff-title" class="form-title">Preise</h3>
+                    <div id="tariff-selector" role="group" aria-labelledby="onboarding-tariff-title" class="mt-3 flex flex-wrap gap-2"></div>
+                </section>
+
+                <section class="form-section">
+                    <h3 id="onboarding-lang-title" class="form-title">Sprache</h3>
+                    <div id="lang-selector" role="group" aria-labelledby="onboarding-lang-title" class="mt-3 flex flex-wrap gap-2"></div>
+                </section>
+
+                <section class="form-section">
+                    <h3 id="onboarding-theme-title" class="form-title">Darstellung</h3>
+                    <div id="theme-selector" role="group" aria-labelledby="onboarding-theme-title" class="mt-3 flex flex-wrap gap-2"></div>
+                </section>
+
+                <section id="install-promo-card" class="form-section hidden">
+                    <h3 id="install-title" class="form-title">App installieren</h3>
+                    <p id="install-desc" class="form-hint"></p>
+                    <div id="install-actions" class="mt-3"></div>
+                </section>
+
+                <section class="form-section">
+                    <h3 id="onboarding-reset-title" class="form-title">Zurücksetzen</h3>
+                    <div id="reset-app-section" class="mt-3"></div>
                 </section>
             </div>
 
-            <!-- Onboarding Sticky Footer CTA -->
-            <div class="absolute bottom-0 w-full p-margin-page pb-safe bg-white dark:bg-[#0b1926] border-t border-black/[0.08] dark:border-white/[0.08] z-20">
-                <button id="submit-onboarding-btn" class="w-full h-control-height bg-price-badge text-primary font-label-lg text-label-lg rounded-xl flex items-center justify-center gap-2 transition-transform active:scale-95 shadow-[0_0_20px_rgba(255,214,0,0.3)] font-bold">
-                    Speiseplan anzeigen
-                    <span class="inline-flex items-center justify-center" style="width: 20px; height: 20px;"><svg class="w-full h-full" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg></span>
+            <div class="pb-safe shrink-0 border-t border-line px-4 pt-3 dark:border-nightline">
+                <button type="button" id="submit-onboarding-btn" class="btn btn-primary w-full">Speiseplan anzeigen</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Allergene eines Gerichts -->
+    <div id="allergens-modal" role="dialog" aria-modal="true" aria-labelledby="allergens-modal-title" class="dialog-overlay hidden">
+        <div class="dialog-panel">
+            <div class="dialog-head">
+                <h2 id="allergens-modal-title" class="dialog-title">Allergene und Zusatzstoffe</h2>
+                <button type="button" id="close-allergens-modal-btn" data-action="close-allergens-modal" aria-label="Schließen" class="icon-btn">
+                    <svg class="h-5 w-5" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <div id="allergens-modal-list" class="flex-1 overflow-y-auto px-4 py-2"></div>
+            <p id="allergens-modal-disclaimer" class="border-t border-line px-4 py-3 text-[13px] leading-snug text-muted dark:border-nightline dark:text-nightmuted"></p>
+        </div>
+    </div>
+
+    <!-- Menü -->
+    <div id="app-menu-modal" role="dialog" aria-modal="true" aria-labelledby="app-menu-title" class="dialog-overlay hidden items-start justify-end md:items-center md:justify-center">
+        <div class="dialog-panel max-w-xs">
+            <div class="dialog-head">
+                <h2 id="app-menu-title" class="dialog-title">Menü</h2>
+                <button type="button" id="close-menu-btn" data-action="close-menu" aria-label="Schließen" class="icon-btn">
+                    <svg class="h-5 w-5" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <div>
+                <button type="button" data-action="menu-open-settings" class="menu-row">
+                    <span id="menu-item-settings-title" class="text-[16px] font-medium">Einstellungen</span>
+                    <span id="menu-item-settings-desc" class="text-[13px] text-muted dark:text-nightmuted">Mensen, Ernährung, Allergene, Preise</span>
+                </button>
+                <button type="button" data-action="menu-open-stats" class="menu-row">
+                    <span id="menu-item-stats-title" class="text-[16px] font-medium">Archiv</span>
+                    <span id="menu-item-stats-desc" class="text-[13px] text-muted dark:text-nightmuted">Was es wann gab und wann es wiederkommt</span>
+                </button>
+                <button type="button" id="theme-toggle" data-action="toggle-theme" class="menu-row">
+                    <span id="theme-toggle-text" class="text-[16px] font-medium">Dunkles Design</span>
                 </button>
             </div>
         </div>
     </div>
 
-    <!-- Allergens Detail Modal (Root Viewport Fixed) -->
-    <div id="allergens-modal" role="dialog" aria-modal="true" aria-labelledby="allergens-modal-title" class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center hidden pt-safe pb-safe">
-        <div class="w-full max-w-sm bg-white dark:bg-[#0b1926] rounded-3xl border border-black/[0.08] dark:border-white/[0.08] shadow-2xl p-6 flex flex-col gap-4 mx-4 animate-zoom-in">
-            <!-- Modal Header -->
-            <div class="flex items-center justify-between">
-                <h3 id="allergens-modal-title" class="font-headline text-[18px] font-bold text-text-heading dark:text-white">Allergene & Zusatzstoffe</h3>
-                <button id="close-allergens-modal-btn" data-action="close-allergens-modal" aria-label="Schließen" class="hover:bg-black/5 dark:hover:bg-white/10 p-1 rounded-full text-on-surface-variant dark:text-slate-300 flex items-center justify-center">
-                    <svg class="w-5 h-5" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-                </button>
-            </div>
-            <!-- Modal Content -->
-            <div id="allergens-modal-list" class="flex flex-col gap-2 max-h-[60vh] overflow-y-auto pr-1 hide-scrollbar">
-                <!-- Allergen details will be loaded dynamically -->
-            </div>
-            <!-- Modal Disclaimer Footer -->
-            <p id="allergens-modal-disclaimer" class="text-[11px] text-on-surface-variant dark:text-slate-400 pt-2 border-t border-black/[0.06] dark:border-white/[0.08] text-center leading-relaxed">
-                Angaben ohne Gewähr – im Zweifel immer das Personal fragen.
-            </p>
-        </div>
-    </div>
-
-    <!-- Hamburger Menu Modal -->
-    <div id="app-menu-modal" role="dialog" aria-modal="true" aria-labelledby="app-menu-title" class="fixed inset-0 z-50 bg-black/50 flex items-start justify-end md:items-center md:justify-center hidden pt-safe pb-safe">
-        <div class="w-full max-w-xs bg-white dark:bg-[#0b1926] rounded-3xl border border-black/[0.08] dark:border-white/[0.08] shadow-2xl p-5 flex flex-col gap-4 m-4 animate-zoom-in">
-            <div class="flex items-center justify-between border-b border-black/[0.06] dark:border-white/[0.08] pb-3">
-                <div class="flex items-center gap-2">
-                    <span class="inline-flex items-center justify-center text-primary-container dark:text-price-badge" style="width: 22px; height: 22px;">
-                        <svg class="w-full h-full" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5"/></svg>
-                    </span>
-                    <h3 id="app-menu-title" class="font-headline text-[18px] font-bold text-text-heading dark:text-white">Menü</h3>
+    <!-- Statistik (wird durch das Archiv ersetzt, WP5) -->
+    <div id="stats-modal" role="dialog" aria-modal="true" aria-labelledby="stats-modal-title" class="dialog-overlay hidden">
+        <div class="dialog-panel max-w-md">
+            <div class="dialog-head">
+                <div>
+                    <h2 id="stats-modal-title" class="dialog-title">Mensa-Statistiken</h2>
+                    <p id="stats-modal-subheading" class="text-[13px] text-muted dark:text-nightmuted"></p>
                 </div>
-                <button id="close-menu-btn" data-action="close-menu" aria-label="Schließen" class="hover:bg-black/5 dark:hover:bg-white/10 p-1.5 rounded-full text-on-surface-variant dark:text-slate-300 flex items-center justify-center">
-                    <svg class="w-5 h-5" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                <button type="button" id="close-stats-modal-btn" data-action="close-stats-modal" aria-label="Schließen" class="icon-btn">
+                    <svg class="h-5 w-5" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
                 </button>
             </div>
-            
-            <div class="flex flex-col gap-2.5">
-                <!-- 1. Einstellungen -->
-                <button type="button" data-action="menu-open-settings" class="w-full flex items-center gap-3 p-3.5 rounded-2xl hover:bg-slate-100 dark:hover:bg-white/10 text-left transition-all active:scale-98 border border-slate-200/60 dark:border-white/5 shadow-xs cursor-pointer">
-                    <span class="p-2.5 rounded-xl bg-primary-container/10 dark:bg-price-badge/15 text-primary-container dark:text-price-badge flex items-center justify-center flex-shrink-0">
-                        <svg class="w-5 h-5" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.1a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-                    </span>
-                    <div class="flex flex-col min-w-0 flex-1">
-                        <span id="menu-item-settings-title" class="font-bold text-sm text-text-heading dark:text-white">Einstellungen</span>
-                        <p id="menu-item-settings-desc" class="text-[11px] text-slate-500 dark:text-slate-400 truncate">Mensen, Diät, Allergene, Tarif</p>
-                    </div>
-                    <svg class="w-4 h-4 text-slate-400 dark:text-slate-500 flex-shrink-0 ml-auto" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
-                </button>
-
-                <!-- 2. Statistiken -->
-                <button type="button" data-action="menu-open-stats" class="w-full flex items-center gap-3 p-3.5 rounded-2xl hover:bg-slate-100 dark:hover:bg-white/10 text-left transition-all active:scale-98 border border-slate-200/60 dark:border-white/5 shadow-xs cursor-pointer">
-                    <span class="p-2.5 rounded-xl bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center flex-shrink-0">
-                        <svg class="w-5 h-5" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
-                    </span>
-                    <div class="flex flex-col min-w-0 flex-1">
-                        <span id="menu-item-stats-title" class="font-bold text-sm text-text-heading dark:text-white">Statistiken</span>
-                        <p id="menu-item-stats-desc" class="text-[11px] text-slate-500 dark:text-slate-400 truncate">Vegan-Anteil, Preise, Häufigkeit</p>
-                    </div>
-                    <svg class="w-4 h-4 text-slate-400 dark:text-slate-500 flex-shrink-0 ml-auto" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
-                </button>
+            <div id="stats-modal-content" class="flex flex-1 flex-col gap-4 overflow-y-auto p-4"></div>
+            <div class="border-t border-line p-3 text-right dark:border-nightline">
+                <button type="button" id="close-stats-footer-btn" data-action="close-stats-modal" class="btn btn-secondary"><span id="stats-close-footer-btn-text">Schließen</span></button>
             </div>
         </div>
     </div>
 
-    <!-- Statistics Modal -->
-    <div id="stats-modal" role="dialog" aria-modal="true" aria-labelledby="stats-modal-title" class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center hidden pt-safe pb-safe">
-        <div class="w-full max-w-md bg-white dark:bg-[#0b1926] rounded-3xl border border-black/[0.08] dark:border-white/[0.08] shadow-2xl p-6 flex flex-col gap-4 m-4 max-h-[85vh] overflow-y-auto hide-scrollbar animate-zoom-in">
-            <!-- Header -->
-            <div class="flex items-center justify-between border-b border-black/[0.06] dark:border-white/[0.08] pb-3">
-                <div class="flex items-center gap-2">
-                    <span class="inline-flex items-center justify-center text-emerald-600 dark:text-emerald-400" style="width: 24px; height: 24px;">
-                        <svg class="w-full h-full" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
-                    </span>
-                    <div>
-                        <h3 id="stats-modal-title" class="font-headline text-[18px] font-bold text-text-heading dark:text-white leading-tight">Mensa-Statistiken</h3>
-                        <p id="stats-modal-subheading" class="text-xs text-slate-500 dark:text-slate-400">Auswertung der Angebote &amp; Trends</p>
-                    </div>
-                </div>
-                <button id="close-stats-modal-btn" data-action="close-stats-modal" aria-label="Schließen" class="hover:bg-black/5 dark:hover:bg-white/10 p-1.5 rounded-full text-on-surface-variant dark:text-slate-300 flex items-center justify-center cursor-pointer">
-                    <svg class="w-5 h-5" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-                </button>
-            </div>
-
-            <!-- Content Container (populated dynamically) -->
-            <div id="stats-modal-content" class="flex flex-col gap-4">
-                <!-- Dynamic stats HTML -->
-            </div>
-
-            <!-- Footer Badge & Close -->
-            <div class="flex items-center justify-between pt-2 border-t border-black/[0.06] dark:border-white/[0.08] text-[11px] text-slate-500 dark:text-slate-400 flex-wrap gap-2">
-                <span id="stats-storage-badge" class="font-medium text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
-                    🌱 100% lokal berechnet (0 KB Extra-Speicher)
-                </span>
-                <button id="close-stats-footer-btn" type="button" data-action="close-stats-modal" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 font-bold text-xs text-slate-700 dark:text-slate-200 transition-colors cursor-pointer">
-                    <span id="stats-close-footer-btn-text">Schließen</span>
-                </button>
-            </div>
-        </div>
-    </div>
-
-    <!-- App Script -->
     <script src="data/config.js" defer></script>
     <script type="module" src="app.js"></script>
 </body>

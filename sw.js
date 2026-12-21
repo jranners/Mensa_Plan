@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kstw-mensa-v76';
+const CACHE_NAME = 'kstw-mensa-v77';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -6,9 +6,16 @@ const STATIC_ASSETS = [
   './app.js',
   './manifest.json',
   './kstw-logo.png',
+  './kstw-logo-dark.png',
   './fonts.css',
-  './fonts/hanken-grotesk-latin.woff2',
-  './fonts/hanken-grotesk-latin-ext.woff2',
+  './fonts/ubuntu-latin-300.woff2',
+  './fonts/ubuntu-latin-400.woff2',
+  './fonts/ubuntu-latin-500.woff2',
+  './fonts/ubuntu-latin-700.woff2',
+  './fonts/ubuntu-latin-ext-300.woff2',
+  './fonts/ubuntu-latin-ext-400.woff2',
+  './fonts/ubuntu-latin-ext-500.woff2',
+  './fonts/ubuntu-latin-ext-700.woff2',
   './styles.css',
   './data/config.js',
   './data/announcements.json',
@@ -30,6 +37,8 @@ const STATIC_ASSETS = [
   './src/lib/stats.js',
   './src/lib/logger.js',
   './src/lib/filters.js',
+  './src/lib/notices.js',
+  './src/lib/theme.js',
   './src/ui/icons.js',
   './src/ui/toast.js',
   './src/ui/tray-calendar.js',

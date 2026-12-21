@@ -82,10 +82,11 @@ export function validateWeekMenu(data, options = {}) {
         };
       }
 
-      if (dish.custom_fields !== undefined && dish.custom_fields !== null && !Array.isArray(dish.custom_fields)) {
+      // Array aus der RPC oder kompakte Objektform aus compactMenuPayload
+      if (dish.custom_fields !== undefined && dish.custom_fields !== null && typeof dish.custom_fields !== 'object') {
         return {
           valid: false,
-          error: `Dish at index ${dishIdx} on ${day.date} custom_fields must be an array`
+          error: `Dish at index ${dishIdx} on ${day.date} custom_fields must be an array or object`
         };
       }
 

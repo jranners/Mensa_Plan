@@ -204,8 +204,7 @@ export function formatDateHeader(isoDate, lang = 'de') {
  * 2. Today's date if it has dishes
  * 3. Next upcoming date >= today that has dishes
  * 4. First future date >= today
- * 5. First available date in list
- * 6. Fallback: today's date
+ * 5. Fallback: today's date (auch wenn nur vergangene Tage vorliegen, z. B. in den Ferien)
  *
  * @param {object} params
  * @param {string[]} params.datesWithMeals - Array of date strings that have available dishes
@@ -246,16 +245,24 @@ export function pickActiveDate({
     return nextAnyDate;
   }
 
-  // 5. First available date with meals, or first date overall
-  if (sortedMealDates.length > 0) {
-    return sortedMealDates[0];
-  }
-  if (sortedAllDates.length > 0) {
-    return sortedAllDates[0];
-  }
-
-  // 6. Ultimate fallback
+  // 5. Nur vergangene Tage oder gar keine: heute, nie ein vergangener Tag
   return effectiveToday;
+}
+
+/**
+ * Tag, den die App ohne Auswahl des Nutzers zeigt.
+ *
+ * @param {Array<{ date: string }>|null} menuData
+ * @param {string} todayIso
+ * @returns {string}
+ */
+export function getHomeDate(menuData, todayIso) {
+  const days = Array.isArray(menuData) ? menuData : [];
+  return pickActiveDate({
+    datesWithMeals: getAllowedMenuDates(days, todayIso).map((d) => d.date),
+    allAvailableDates: days.map((d) => d.date),
+    todayIso
+  });
 }
 
 /**

@@ -1,17 +1,37 @@
 import { getCustomFields } from './dish.js';
 
+// Amtliche Legende des KStW
 const MEAT_SPECIES_MAP = {
-  G: { code: 'G', key: 'speciesPoultry', emoji: '🐓', labelDe: 'Geflügel', labelEn: 'Poultry' },
-  S: { code: 'S', key: 'speciesPork', emoji: '🐖', labelDe: 'Schwein', labelEn: 'Pork' },
-  R: { code: 'R', key: 'speciesBeef', emoji: '🐄', labelDe: 'Rind', labelEn: 'Beef' },
-  F: { code: 'F', key: 'speciesFish', emoji: '🐟', labelDe: 'Fisch', labelEn: 'Fish' },
-  NL: { code: 'NL', key: 'speciesNeuland', emoji: '🌾', labelDe: 'Artgerecht (NL)', labelEn: 'Animal Welfare (NL)' }
+  S: { code: 'S', key: 'speciesPork', labelDe: 'Schwein', labelEn: 'Pork' },
+  R: { code: 'R', key: 'speciesBeef', labelDe: 'Rind', labelEn: 'Beef' },
+  L: { code: 'L', key: 'speciesLamb', labelDe: 'Lamm', labelEn: 'Lamb' },
+  G: { code: 'G', key: 'speciesPoultry', labelDe: 'Geflügel', labelEn: 'Poultry' },
+  W: { code: 'W', key: 'speciesGame', labelDe: 'Wild', labelEn: 'Game' },
+  F: { code: 'F', key: 'speciesFish', labelDe: 'Fisch', labelEn: 'Fish' },
+  NL: { code: 'NL', key: 'speciesNeuland', labelDe: 'Neuland', labelEn: 'Neuland' }
 };
+
+// Zusatzkennzeichen ohne Bezug zur Ernährungsweise
+const EXTRA_LABEL_MAP = {
+  A: { code: 'A', key: 'labelAlcohol', labelDe: 'mit Alkohol', labelEn: 'contains alcohol' },
+  RK: { code: 'RK', key: 'labelKnolle', labelDe: 'Rettet die Knolle', labelEn: 'Rettet die Knolle' }
+};
+const NEUTRAL_TOKENS = new Set(['D', 'A', 'RK']);
+
+/** Arten, die sich in den Einstellungen unter "Ich esse nicht" abwählen lassen. */
+export const EXCLUDABLE_MEATS = ['S', 'R', 'G', 'F'];
+
+function getIconTokens(dish) {
+  return (getCustomFields(dish).food_icon || '')
+    .split(/[,/]/)
+    .map((t) => t.trim().toUpperCase())
+    .filter(Boolean);
+}
 
 /**
  * Determines the dietary type of a dish: "vegan", "vegetarian", or "all".
- * Robust against casing (e.g. "vgn", "VGN"), comma-separated icon lists,
- * and handles "V" for vegetarian.
+ * Robust against casing (e.g. "vgn", "VGN"), lists separated by "," or "/",
+ * and handles "V" for vegetarian. Eine Tierart schlägt jede vegane/vegetarische Angabe.
  *
  * @param {object} dish
  * @returns {'vegan'|'vegetarian'|'all'}
@@ -20,18 +40,17 @@ export function getDishDietType(dish) {
   if (!dish) return 'all';
 
   const cf = getCustomFields(dish);
-  const rawIcon = (cf.food_icon || '').trim();
+  const tokens = getIconTokens(dish);
 
   // Check food_icon tokens
-  if (rawIcon) {
-    const tokens = rawIcon.split(',').map(t => t.trim().toUpperCase()).filter(Boolean);
-    if (tokens.some(t => t === 'VGT' || t === 'V')) {
-      return 'vegetarian';
-    }
-    const hasNonVegan = tokens.some(t => t !== 'VGN' && t !== 'D');
-    if (tokens.includes('VGN') && !hasNonVegan) {
-      return 'vegan';
-    }
+  if (tokens.some(t => MEAT_SPECIES_MAP[t])) {
+    return 'all';
+  }
+  if (tokens.some(t => t === 'VGT' || t === 'V')) {
+    return 'vegetarian';
+  }
+  if (tokens.includes('VGN') && tokens.every(t => t === 'VGN' || NEUTRAL_TOKENS.has(t))) {
+    return 'vegan';
   }
 
   // Check dish names (DE and EN) for explicit markers before generic menu_type line
@@ -63,26 +82,25 @@ export function getDishDietType(dish) {
  * Parses custom_fields.food_icon tokens and returns matched meat/fish/welfare species descriptors.
  *
  * @param {object} dish
- * @returns {Array<{ code: string, key: string, emoji: string, labelDe: string, labelEn: string }>}
+ * @returns {Array<{ code: string, key: string, labelDe: string, labelEn: string }>}
  */
 export function getDishMeatIcons(dish) {
+  return pickLabels(dish, MEAT_SPECIES_MAP);
+}
+
+/**
+ * Zusatzkennzeichen eines Gerichts (Alkohol, "Rettet die Knolle"), keine Tierarten.
+ *
+ * @param {object} dish
+ * @returns {Array<{ code: string, key: string, labelDe: string, labelEn: string }>}
+ */
+export function getDishExtraLabels(dish) {
+  return pickLabels(dish, EXTRA_LABEL_MAP);
+}
+
+function pickLabels(dish, map) {
   if (!dish || typeof dish !== 'object') return [];
-  const cf = getCustomFields(dish);
-  const rawIcon = (cf.food_icon || '').trim();
-  if (!rawIcon) return [];
-
-  const tokens = rawIcon.split(',').map(t => t.trim().toUpperCase()).filter(Boolean);
-  const seen = new Set();
-  const icons = [];
-
-  for (const token of tokens) {
-    if (MEAT_SPECIES_MAP[token] && !seen.has(token)) {
-      seen.add(token);
-      icons.push({ ...MEAT_SPECIES_MAP[token] });
-    }
-  }
-
-  return icons;
+  return [...new Set(getIconTokens(dish))].filter((t) => map[t]).map((t) => ({ ...map[t] }));
 }
 
 /**
@@ -130,4 +148,18 @@ export function dishContainsPork(dish) {
   }
 
   return /\b(?:schwein\w*|speck\w*|schinken\w*|bacon|chorizo)\b/i.test(textParts);
+}
+
+/**
+ * Prüft, ob ein Gericht eine der abgewählten Arten enthält. Schwein wird streng geprüft
+ * (Kennzeichen, Code 28, Namen), die übrigen Arten über das amtliche Kennzeichen.
+ *
+ * @param {object} dish
+ * @param {string[]} [excludedMeats=[]] - Codes aus EXCLUDABLE_MEATS
+ * @returns {boolean}
+ */
+export function dishContainsExcludedMeat(dish, excludedMeats = []) {
+  if (!dish || !Array.isArray(excludedMeats) || excludedMeats.length === 0) return false;
+  if (excludedMeats.includes('S') && dishContainsPork(dish)) return true;
+  return getDishMeatIcons(dish).some((m) => excludedMeats.includes(m.code));
 }

@@ -1,6 +1,11 @@
 import { STANDARD_ALLERGENS } from '../../data/allergens.js';
 import { getCustomFields, cleanDishNameForFavorite } from '../lib/dish.js';
-import { getDishAllergens, parseAllergensNamesMap } from '../lib/allergens.js';
+import {
+  getDishAllergens,
+  evaluateDishAllergies,
+  getDietConflictText,
+  parseAllergensNamesMap
+} from '../lib/allergens.js';
 import { trapFocus } from '../lib/a11y.js';
 import { escapeHtml } from '../lib/html.js';
 
@@ -19,12 +24,13 @@ export function syncAppInertState() {
     'app-menu-modal',
     'stats-modal',
     'update-modal',
-    'allergen-prompt-overlay'
+    'allergen-prompt-overlay',
+    'changelog-modal'
   ];
 
   const anyModalOpen = modalIds.some((id) => {
     const el = document.getElementById(id);
-    return Boolean(el && !el.classList.contains('hidden'));
+    return Boolean(el && !el.classList?.contains('hidden'));
   });
 
   if (appContainer) {
@@ -117,7 +123,12 @@ export function showAllergens(dishKeyOrId, state, modalState) {
   const customFields = getCustomFields(targetDish);
   const customNamesMap = parseAllergensNamesMap(customFields['allergens_names'] || '', state.lang);
 
-  listEl.innerHTML = codes
+  const { dietConflict } = evaluateDishAllergies(targetDish);
+  const conflictHTML = dietConflict
+    ? `<p class="warn-box my-2">${escapeHtml(getDietConflictText(dietConflict, t))}</p>`
+    : '';
+
+  const rowsHTML = codes
     .map((code) => {
       const lowerCode = code.toLowerCase();
       const dictEntry = STANDARD_ALLERGENS[lowerCode];
@@ -131,17 +142,14 @@ export function showAllergens(dishKeyOrId, state, modalState) {
       }
 
       return `
-        <div class="flex items-center gap-3 p-2.5 rounded-xl bg-slate-50 dark:bg-[#122338] border border-black/[0.04] dark:border-white/[0.06]">
-          <span class="px-2 py-1 rounded-md bg-primary/10 dark:bg-price-badge/15 text-primary dark:text-price-badge font-bold text-xs min-w-[32px] text-center flex-shrink-0">
-            ${escapeHtml(code)}
-          </span>
-          <span class="font-body-md text-xs text-text-heading dark:text-slate-200 leading-snug">
-            ${escapeHtml(desc)}
-          </span>
+        <div class="flex gap-3 py-2 text-[15px] leading-snug">
+          <dt class="w-10 shrink-0 font-medium">${escapeHtml(code)}</dt>
+          <dd class="min-w-0 break-words">${escapeHtml(desc)}</dd>
         </div>
       `;
     })
     .join('');
+  listEl.innerHTML = `${conflictHTML}<dl class="divide-y divide-line dark:divide-nightline">${rowsHTML}</dl>`;
 
   modal.classList.remove('hidden');
   syncAppInertState();

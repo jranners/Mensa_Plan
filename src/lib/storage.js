@@ -1,13 +1,19 @@
 /**
  * Storage Keys & Scoped Reset Management for Mensa Plan PWA
  */
+import { STANDARD_ALLERGENS } from '../../data/allergens.js';
 import { validateWeekMenu } from './validation.js';
+import { getCustomFields } from './dish.js';
+import { EXCLUDABLE_MEATS } from './diet.js';
+import { getThemePreference } from './theme.js';
 
 export const CURRENT_SCHEMA_VERSION = 2;
 export const SCHEMA_VERSION_KEY = 'kstw_schema_version';
 export const FAVORITES_V2_KEY = 'kstw_favorites_v2';
 export const TARIFF_KEY = 'kstw_tariff';
 export const STATS_KEY = 'kstw_stats_v1';
+export const EXCLUDED_MEATS_KEY = 'kstw_excluded_meats';
+export const NOTICES_CACHE_KEY = 'kstw_notices_cache';
 
 export const PREFERENCE_KEYS = [
   'kstw_prefs_saved',
@@ -17,13 +23,17 @@ export const PREFERENCE_KEYS = [
   'kstw_allergies',
   'kstw_allergen_prompt_shown',
   'kstw_updated_successfully',
+  'kstw_exclude_pork',
+  EXCLUDED_MEATS_KEY,
   TARIFF_KEY
 ];
 
 export const CACHE_KEYS = [
   'kstw_menu_cache',
   'kstw_menu_cache_time',
-  'kstw_announcements_cache'
+  'kstw_menu_cache_schema',
+  'kstw_announcements_cache',
+  NOTICES_CACHE_KEY
 ];
 
 export const PRESERVED_KEYS = [
@@ -143,6 +153,22 @@ export function migrateStorage(storage = (typeof window !== 'undefined' ? window
     if (storage.getItem(STATS_KEY) !== null) {
       storage.removeItem(STATS_KEY);
     }
+    // Farbschema lag bis v76 unter dem falschen Schlüssel 'theme'
+    const legacyTheme = storage.getItem('theme');
+    if (legacyTheme !== null) {
+      if (storage.getItem('kstw_theme') === null && ['light', 'dark'].includes(legacyTheme)) {
+        storage.setItem('kstw_theme', legacyTheme);
+      }
+      storage.removeItem('theme');
+    }
+    // "Kein Schweinefleisch" ist in "Ich esse nicht" aufgegangen
+    const legacyPork = storage.getItem('kstw_exclude_pork');
+    if (legacyPork !== null) {
+      if (legacyPork === 'true' && storage.getItem(EXCLUDED_MEATS_KEY) === null) {
+        storage.setItem(EXCLUDED_MEATS_KEY, JSON.stringify(['S']));
+      }
+      storage.removeItem('kstw_exclude_pork');
+    }
   } catch {
     // ignore storage errors
   }
@@ -150,45 +176,129 @@ export function migrateStorage(storage = (typeof window !== 'undefined' ? window
   return CURRENT_SCHEMA_VERSION;
 }
 
+const DISH_KEYS = [
+  'id',
+  'name_de',
+  'name_en',
+  'price',
+  'price_student',
+  'image_url',
+  'image_thumbnail_url',
+  'description_de',
+  'description_en',
+  'menu_group_name'
+];
+
+const FIELD_KEYS = [
+  'food_icon',
+  'price_2',
+  'price_3',
+  'price_4',
+  'location',
+  'ort_id',
+  'menu_type',
+  'dish_ger_1',
+  'dish_ger_2',
+  'dish_ger_3',
+  'dish_ger_4',
+  'dish_ger_5',
+  'dish_1_eng',
+  'dish_2_eng',
+  'dish_3_eng',
+  'dish_4_eng',
+  'dish_5_eng',
+  'allergens_numbers',
+  'dish_info',
+  'CUSTOM_DPNAME',
+  'preis_gramm'
+];
+
+function compactAllergenNames(text) {
+  // Amtliche Standardcodes stehen in data/allergens.js, nur unbekannte Codes brauchen ihren Text
+  return text
+    .split(/,\s*(?=[0-9]{1,2}[a-z]{0,3}\s*=)/i)
+    .filter((part) => !STANDARD_ALLERGENS[part.split('=')[0].trim().toLowerCase()])
+    .join(', ');
+}
+
+function compactFields(dish) {
+  const cf = getCustomFields(dish);
+  const fields = {};
+  for (const key of FIELD_KEYS) {
+    if (cf[key]) fields[key] = cf[key];
+  }
+  // Diese Felder werden nur auf bestimmte Werte geprüft
+  if (cf.artikel_id === '10069') fields.artikel_id = cf.artikel_id;
+  if (/buffet/i.test(cf.hinweise || '')) fields.hinweise = cf.hinweise;
+  const names = compactAllergenNames(cf.allergens_names || '');
+  if (names) fields.allergens_names = names;
+  return fields;
+}
+
+function compactScreens(screens) {
+  const seen = new Set();
+  const result = [];
+  for (const screen of screens) {
+    if (!screen) continue;
+    const entry = {};
+    const location = screen.location || screen.name;
+    if (location) entry.location = location;
+    if (screen.screen_group_name) entry.screen_group_name = screen.screen_group_name;
+    const key = `${entry.location}|${entry.screen_group_name}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(entry);
+  }
+  return result;
+}
+
 /**
- * Compacts a week menu payload before storing in localStorage by filtering out
- * empty custom_fields entries and internal-only fields ('EDIT_INFO', 'dispo_id').
+ * Behält nur die Felder, die die App liest. Bei allen Gerichten müssen die lib-Funktionen vor und nach
+ * dem Kompaktieren dasselbe liefern (tests/menu-cache.test.js). Wer ein neues Feld liest, ergänzt es hier.
  *
  * @param {Array} data
  * @returns {Array}
  */
 export function compactMenuPayload(data) {
   if (!Array.isArray(data)) return [];
-  return data.map(day => {
-    if (!day || typeof day !== 'object') return day;
-    return {
-      ...day,
-      dishes: Array.isArray(day.dishes)
-        ? day.dishes.map(dish => {
-            if (!dish || typeof dish !== 'object') return dish;
-            const compactedDish = { ...dish };
-            if (Array.isArray(dish.custom_fields)) {
-              compactedDish.custom_fields = dish.custom_fields
-                .filter(
-                  f =>
-                    f &&
-                    f.value !== '' &&
-                    f.field_id !== 'EDIT_INFO' &&
-                    f.field_id !== 'dispo_id'
-                )
-                .map(f => ({ ...f }));
-            }
-            if (Array.isArray(dish.screens)) {
-              compactedDish.screens = dish.screens.map(s => (s && typeof s === 'object' ? { ...s } : s));
-            }
-            if (dish.category && typeof dish.category === 'object' && !Array.isArray(dish.category)) {
-              compactedDish.category = { ...dish.category };
-            }
-            return compactedDish;
-          })
-        : day.dishes
-    };
-  });
+  return data
+    .filter((day) => day && typeof day === 'object')
+    .map((day) => ({
+      date: day.date,
+      dishes: (Array.isArray(day.dishes) ? day.dishes : [])
+        .filter((dish) => dish && typeof dish === 'object')
+        .map((dish) => {
+          const compact = {};
+          for (const key of DISH_KEYS) {
+            if (dish[key] != null && dish[key] !== '') compact[key] = dish[key];
+          }
+          if (typeof dish.name_de === 'string') compact.name_de = dish.name_de;
+          if (dish.is_available === false) compact.is_available = false;
+          if (dish.category && typeof dish.category === 'object') {
+            compact.category = { name_de: dish.category.name_de, name_en: dish.category.name_en };
+          }
+          if (Array.isArray(dish.screens) && dish.screens.length > 0) {
+            compact.screens = compactScreens(dish.screens);
+          }
+          compact.custom_fields = compactFields(dish);
+          return compact;
+        })
+    }));
+}
+
+/**
+ * Abgewählte Fleischarten aus dem Speicher.
+ *
+ * @param {Storage} [storage]
+ * @returns {string[]}
+ */
+export function getExcludedMeats(storage = (typeof window !== 'undefined' ? window.localStorage : null)) {
+  try {
+    const parsed = JSON.parse(storage?.getItem(EXCLUDED_MEATS_KEY) || '[]');
+    return Array.isArray(parsed) ? EXCLUDABLE_MEATS.filter((code) => parsed.includes(code)) : [];
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -229,7 +339,9 @@ export function createSettingsDraft(state) {
     selectedCanteens: Array.isArray(state.selectedCanteens) ? [...state.selectedCanteens] : ['unimensa'],
     diet: state.diet || 'all',
     allergies: Array.isArray(state.allergies) ? [...state.allergies] : [],
-    tariff: state.tariff || 'student'
+    tariff: state.tariff || 'student',
+    excludedMeats: Array.isArray(state.excludedMeats) ? [...state.excludedMeats] : [],
+    theme: getThemePreference()
   };
 }
 

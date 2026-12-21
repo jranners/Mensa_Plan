@@ -5,6 +5,7 @@ import {
   migrateStorage,
   compactMenuPayload,
   FAVORITES_V2_KEY,
+  EXCLUDED_MEATS_KEY,
   STATS_KEY,
   PREFERENCE_KEYS,
   CACHE_KEYS
@@ -95,7 +96,9 @@ describe('Storage Module & Scoped App Reset', () => {
       selectedCanteens: ['unimensa', 'bistro_uni'],
       diet: 'vegetarian',
       allergies: ['11', '13'],
-      tariff: 'employee'
+      tariff: 'employee',
+      excludedMeats: [],
+      theme: 'system'
     });
 
     // Mutating draft should not affect state
@@ -165,11 +168,29 @@ describe('Storage Module & Scoped App Reset', () => {
     const compacted = compactMenuPayload(rawPayload);
 
     expect(validateWeekMenu(compacted, { requireNonEmptyDays: true }).valid).toBe(true);
+    // Der Cache hält die Felder als Objekt statt als {field_id, value}-Liste
     const fields = compacted[0].dishes[0].custom_fields;
-    expect(fields.map(f => f.field_id)).toEqual(['ort_id', 'location', 'food_icon', 'price_2']);
+    expect(Object.keys(fields).sort()).toEqual(['food_icon', 'location', 'ort_id', 'price_2']);
 
     // Ensure deep clone (mutating compacted does not mutate input)
-    fields[0].value = '999';
+    fields.ort_id = '999';
     expect(rawPayload[0].dishes[0].custom_fields[1].value).toBe('201');
+  });
+
+  it('migriert Farbschema und "Kein Schweinefleisch" auf die neuen Schlüssel', () => {
+    const storage = new MockStorage();
+    storage.setItem('theme', 'dark');
+    storage.setItem('kstw_exclude_pork', 'true');
+    migrateStorage(storage);
+    expect(storage.getItem('theme')).toBeNull();
+    expect(storage.getItem('kstw_theme')).toBe('dark');
+    expect(storage.getItem('kstw_exclude_pork')).toBeNull();
+    expect(storage.getItem(EXCLUDED_MEATS_KEY)).toBe('["S"]');
+
+    const off = new MockStorage();
+    off.setItem('kstw_exclude_pork', 'false');
+    migrateStorage(off);
+    expect(off.getItem(EXCLUDED_MEATS_KEY)).toBeNull();
+    expect(off.getItem('kstw_exclude_pork')).toBeNull();
   });
 });

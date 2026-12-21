@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from 'vitest';
-import { trapFocus, setAriaPressed, setAriaExpanded } from '../src/lib/a11y.js';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { trapFocus, setAriaPressed, setAriaExpanded, captureFocus, restoreFocus } from '../src/lib/a11y.js';
 
 describe('Accessibility (a11y) Helpers', () => {
   it('safely handles missing container for trapFocus', () => {
@@ -104,3 +104,43 @@ describe('Accessibility (a11y) Helpers', () => {
   });
 });
 
+describe('Fokus über einen Neuaufbau erhalten (captureFocus, restoreFocus)', () => {
+  const button = (attrs, id = '') => ({
+    id,
+    isConnected: true,
+    focus: vi.fn(),
+    getAttributeNames: () => Object.keys(attrs),
+    getAttribute: (name) => attrs[name],
+    hasAttribute: (name) => name in attrs
+  });
+
+  afterEach(() => {
+    delete globalThis.document;
+    delete globalThis.CSS;
+  });
+
+  it('findet das Gegenstück über data-Attribute und lässt veränderlichen Zustand weg', () => {
+    globalThis.CSS = { escape: (v) => v };
+    const before = button({ 'data-action': 'toggle-extra', 'data-target': 'unimensa-side', 'data-expanded': 'false', class: 'x' });
+    const after = button({});
+    globalThis.document = { activeElement: before, body: {}, querySelector: vi.fn(() => after) };
+
+    const token = captureFocus();
+    expect(token.selector).toBe('[data-action="toggle-extra"][data-target="unimensa-side"]');
+
+    restoreFocus(token);
+    expect(after.focus).not.toHaveBeenCalled();
+
+    before.isConnected = false;
+    restoreFocus(token);
+    expect(document.querySelector).toHaveBeenCalledWith(token.selector);
+    expect(after.focus).toHaveBeenCalledTimes(1);
+  });
+
+  it('merkt sich nichts, wenn kein Bedienelement fokussiert ist', () => {
+    const body = {};
+    globalThis.document = { activeElement: body, body };
+    expect(captureFocus()).toBeNull();
+    expect(() => restoreFocus(null)).not.toThrow();
+  });
+});

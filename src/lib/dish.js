@@ -8,7 +8,9 @@
  * @returns {Record<string, string>}
  */
 export function getCustomFields(dish) {
-  if (!dish || !Array.isArray(dish.custom_fields)) return {};
+  if (!dish || !dish.custom_fields || typeof dish.custom_fields !== 'object') return {};
+  // Kompakte Form aus compactMenuPayload ist bereits ein fertiges Wörterbuch
+  if (!Array.isArray(dish.custom_fields)) return dish.custom_fields;
   const map = {};
   for (const field of dish.custom_fields) {
     const key = field && (field.field_id || field.name);
@@ -480,6 +482,7 @@ export function getBrandAndSubTag(dish, t = {}) {
       subTagText = remaining
         .replace(/\bVEGAN\b/gi, '')
         .replace(/\bST\.?\b/gi, '')
+        .replace(/\b\d+\b/g, '')
         .trim();
     } else if (firstWord === 'AKTION') {
       brandKey = 'MEISTERWERK';
@@ -487,6 +490,7 @@ export function getBrandAndSubTag(dish, t = {}) {
       subTagText = remaining
         .replace(/\bVEGAN\b/gi, '')
         .replace(/\bST\.?\b/gi, '')
+        .replace(/\b\d+\b/g, '')
         .trim();
     } else if (firstWord === 'SOZIALGERICHT') {
       brandKey = 'SOZIALGERICHT';
@@ -594,6 +598,28 @@ export function getBrandAndSubTag(dish, t = {}) {
 }
 
 /**
+ * Amtliche Linienfarbe eines Gerichts als Schlüssel für die Klassen bg-linie-*.
+ *
+ * @param {object} dish
+ * @param {'vegan'|'vegetarian'|'all'} dietType - Ergebnis von getDishDietType
+ * @param {string[]} [speciesCodes=[]] - Codes aus getDishMeatIcons
+ * @returns {'gruen'|'blau'|'orange'|'grau'|'rot'|'gelb'}
+ */
+export function getDishLineKey(dish, dietType, speciesCodes = []) {
+  const type = (getCustomFields(dish).menu_type || '').toUpperCase();
+  if (type.includes('AKTION')) return 'gelb';
+  if (type.includes('QUERBEET') || type.includes('VEGAN') || type.includes('VEGETARISCH')) return 'gruen';
+  if (type.includes('WORLDWIDE') || type.includes('FISCH')) return 'blau';
+  if (type.includes('STREET')) return 'orange';
+  if (type.includes('HEIMSPIEL') || type.includes('FLEISCH')) return 'rot';
+  if (type.includes('MEISTERWERK') || type.includes('BEILAGE')) return 'grau';
+  if (dietType === 'vegan' || dietType === 'vegetarian') return 'gruen';
+  if (speciesCodes.includes('F')) return 'blau';
+  if (speciesCodes.length > 0) return 'rot';
+  return 'grau';
+}
+
+/**
  * Parses numeric price from string or number, supporting comma and dot decimals.
  * @param {string|number|null} val
  * @returns {number|null}
@@ -666,14 +692,14 @@ export function isBuffetDish(dish) {
 }
 
 /**
- * Returns price per 100g for buffet dishes.
+ * Returns price per 100g for buffet dishes, null if the API gives no price.
  * @param {object} dish
  * @param {'student'|'employee'|'guest'|'external'} [tariff='student']
- * @returns {number}
+ * @returns {number|null}
  */
 export function getBuffetPricePer100g(dish, tariff = 'student') {
-  const p = getDishPrice(dish, tariff);
-  return p != null ? p : 1.10;
+  const price = getDishPrice(dish, tariff);
+  return price > 0 ? price : null;
 }
 
 /**

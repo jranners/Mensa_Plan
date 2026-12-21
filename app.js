@@ -16,25 +16,25 @@ import {
   getBerlinTodayDate,
   getFetchDateRange,
   getAllowedMenuDates,
-  formatDateSelector,
+  formatDateHeader,
+  getHomeDate,
   pickActiveDate
 } from './src/lib/dates.js';
+import { needsRefresh } from './src/lib/lifecycle.js';
 import {
-  DEFAULT_THROTTLE_MS,
-  MAX_CACHE_AGE_MS,
-  needsRefresh
-} from './src/lib/lifecycle.js';
-import {
+  NOTICES_CACHE_KEY,
   migrateStorage,
   compactMenuPayload,
   resetAppStorage,
+  getExcludedMeats,
   getFavoritesV2,
   toggleFavoriteV2,
   getTariff
 } from './src/lib/storage.js';
+import { sanitizeNotices } from './src/lib/notices.js';
+import { applyTheme, getThemePreference, setThemePreference } from './src/lib/theme.js';
 import { validateWeekMenu, validateAnnouncements } from './src/lib/validation.js';
-import { setAriaPressed, setAriaExpanded } from './src/lib/a11y.js';
-import { escapeHtml } from './src/lib/html.js';
+import { captureFocus, restoreFocus, setAriaPressed, setAriaExpanded } from './src/lib/a11y.js';
 import { logger } from './src/lib/logger.js';
 
 import { getIconHTML } from './src/ui/icons.js';
@@ -64,12 +64,6 @@ import {
   closeAllergensModal
 } from './src/ui/modals.js';
 import {
-  loadAllTimeStats,
-  renderStatsContent,
-  showStatsModal,
-  hideStatsModal
-} from './src/ui/stats-modal.js';
-import {
   initOnboardingUI,
   showOnboarding,
   cancelOnboarding,
@@ -80,6 +74,7 @@ import {
   renderResetConfirm
 } from './src/ui/settings.js';
 import {
+  CHANGELOG_VERSION,
   registerSW,
   checkUpdatedToast,
   initPullToRefresh,
@@ -96,9 +91,10 @@ export const state = {
   diet: localStorage.getItem('kstw_diet') || 'all',
   allergies: [],
   tariff: getTariff(),
-  excludePork: localStorage.getItem('kstw_exclude_pork') === 'true',
+  excludedMeats: getExcludedMeats(),
   under250: false,
   favoritesOnly: false,
+  searchOpen: false,
   searchQuery: '',
   favorites: getFavoritesV2(),
   tray: [],
@@ -107,15 +103,17 @@ export const state = {
   todayIso: getBerlinTodayDate(),
   menuData: null,
   announcementsData: null,
+  notices: null,
   isFirstVisit: true,
   isOffline: false,
   cacheTimestamp: null,
-  lastFetchAttemptMs: 0,
   settingsDraft: null,
   nearestMensaKey: null,
   canteenDistancesKm: {},
   dishSideCombos: {},
   openComboDrawers: {},
+  openDishMore: {},
+  expandedExtras: {},
   statsFilterCanteen: 'selected',
   statsFilterTimeframe: 'all',
   statsFilterCategory: 'main',
@@ -141,6 +139,7 @@ const modalState = {
 // Parse URL Deep-Link Params (?canteen=unimensa&date=2026-04-20)
 let deepLinkCanteen = null;
 let deepLinkDate = null;
+let deepLinkSettings = false;
 try {
   const urlParams = new URLSearchParams(window.location.search);
   const cParam = urlParams.get('canteen');
@@ -151,6 +150,7 @@ try {
   if (dParam && /^\d{4}-\d{2}-\d{2}$/.test(dParam)) {
     deepLinkDate = dParam;
   }
+  deepLinkSettings = urlParams.get('view') === 'settings';
 } catch {
   // Ignore URL parsing errors
 }
@@ -212,23 +212,20 @@ async function reloadSupabaseConfig() {
 }
 
 /**
- * Fetches 2-week menu data from the KStW Supabase RPC endpoint.
+ * Calls a public KStW Supabase RPC for a date range.
  * Retries once with a freshly reloaded `data/config.js` if HTTP 401/403 occurs.
  *
- * @param {string} startDateIso
- * @param {string} endDateIso
- * @returns {Promise<Array>}
+ * @param {string} name
+ * @param {object} params
+ * @returns {Promise<any>}
  */
-async function fetchWeekMenuData(startDateIso, endDateIso) {
-  const doRequest = async () => {
-    const config =
-      (typeof window !== 'undefined' && window.SUPABASE_CONFIG) ||
-      (typeof SUPABASE_CONFIG !== 'undefined' ? SUPABASE_CONFIG : null);
+async function callRpc(name, params) {
+  const doRequest = () => {
+    const config = window.SUPABASE_CONFIG || (typeof SUPABASE_CONFIG !== 'undefined' ? SUPABASE_CONFIG : null);
     if (!config || !config.url || !config.apiKey) {
       throw new Error('Missing Supabase configuration.');
     }
-    const endpoint = `${config.url}/rest/v1/rpc/public_get_week_menu`;
-    return fetch(endpoint, {
+    return fetch(`${config.url}/rest/v1/rpc/${name}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -236,12 +233,7 @@ async function fetchWeekMenuData(startDateIso, endDateIso) {
         Authorization: `Bearer ${config.apiKey}`,
         Prefer: 'return=representation'
       },
-      body: JSON.stringify({
-        p_organization_id: config.orgId,
-        p_start_date: startDateIso,
-        p_end_date: endDateIso,
-        p_dedup_fields: ['name_de', 'location', 'ort_id']
-      })
+      body: JSON.stringify({ p_organization_id: config.orgId, ...params })
     });
   };
 
@@ -249,23 +241,28 @@ async function fetchWeekMenuData(startDateIso, endDateIso) {
   if ((response.status === 401 || response.status === 403) && (await reloadSupabaseConfig())) {
     response = await doRequest();
   }
-
   if (!response.ok) {
-    throw new Error(`API HTTP Error: ${response.status}`);
+    throw new Error(`API HTTP Error (${name}): ${response.status}`);
   }
   return response.json();
 }
 
-const MENU_CACHE_SCHEMA = 'v2';
+function getRpcDateRange() {
+  const { startIso, endIso } = getFetchDateRange();
+  return { p_start_date: startIso, p_end_date: endIso };
+}
 
-function saveMenuCache(data) {
+const MENU_CACHE_SCHEMA = 'v3';
+
+// JSON der gerade angezeigten, kompakten Menüdaten
+let shownMenuJson = null;
+
+function saveMenuCache(json) {
+  state.cacheTimestamp = Date.now();
   try {
-    const now = Date.now();
-    const compacted = compactMenuPayload(data);
-    localStorage.setItem('kstw_menu_cache', JSON.stringify(compacted));
-    localStorage.setItem('kstw_menu_cache_time', now.toString());
+    localStorage.setItem('kstw_menu_cache', json);
+    localStorage.setItem('kstw_menu_cache_time', String(state.cacheTimestamp));
     localStorage.setItem('kstw_menu_cache_schema', MENU_CACHE_SCHEMA);
-    state.cacheTimestamp = now;
   } catch (e) {
     logger.warn('Could not save menu cache to localStorage:', e);
   }
@@ -291,6 +288,7 @@ function loadMenuCache() {
     }
     return {
       data: parsed,
+      json: raw,
       timestamp: time ? parseInt(time, 10) : null
     };
   } catch {
@@ -315,6 +313,42 @@ async function fetchAnnouncements() {
   }
 }
 
+function loadNoticesCache() {
+  try {
+    return sanitizeNotices(JSON.parse(localStorage.getItem(NOTICES_CACHE_KEY) || 'null'));
+  } catch {
+    return sanitizeNotices(null);
+  }
+}
+
+/** Lädt die Meldungen der Mensen. Blockiert nie das Menü, Fehler bleiben still. */
+async function fetchNotices() {
+  const optional = (name) =>
+    callRpc(name, getRpcDateRange()).catch((err) => {
+      logger.debug('Could not load notices:', err);
+      return null;
+    });
+  const [rules, notes] = await Promise.all([
+    optional('public_get_banderole_rules'),
+    optional('public_get_section_notes')
+  ]);
+
+  const fresh = sanitizeNotices({
+    rules: rules || state.notices?.rules,
+    notes: notes || state.notices?.notes
+  });
+  const json = JSON.stringify(fresh);
+  if (json === JSON.stringify(state.notices)) return;
+
+  state.notices = fresh;
+  try {
+    localStorage.setItem(NOTICES_CACHE_KEY, json);
+  } catch {
+    // Speicher voll: Meldungen gelten nur für diese Sitzung
+  }
+  if (state.menuData) render();
+}
+
 // --- LANGUAGE & RENDER ORCHESTRATION ---
 
 export function applyLanguage() {
@@ -326,67 +360,91 @@ export function applyLanguage() {
     const el = document.getElementById(id);
     if (el) el.textContent = text;
   };
+  const setElLabel = (id, text) => document.getElementById(id)?.setAttribute('aria-label', text);
 
   setElText('app-title', t.title);
   setElText('today-btn-text', t.todayBtn);
-  const todayBtn = document.getElementById('today-btn');
-  if (todayBtn) {
-    todayBtn.setAttribute('aria-label', t.todayBtnAria);
-    todayBtn.setAttribute('title', t.todayBtnAria);
+  setElLabel('today-btn', t.todayBtnAria);
+  setElLabel('menu-btn', t.menuAria);
+  setElLabel('search-toggle-btn', state.searchOpen ? t.searchCloseAria : t.searchOpenAria);
+  setElLabel('date-nav', t.dateNavAria);
+  setElLabel('filter-bar', t.filterAria);
+  for (const id of ['close-onboarding-btn', 'close-allergens-modal-btn', 'close-menu-btn', 'close-stats-modal-btn']) {
+    setElLabel(id, t.closeBtn);
   }
+
+  setElText('footer-text', t.footerText);
+  setElText('footer-link', t.footerLink);
 
   setElText('onboarding-title', state.isFirstVisit ? t.onboardingTitle : t.settingsTitle);
   setElText('onboarding-canteen-title', t.onboardingCanteenTitle);
+  setElText('onboarding-canteen-hint', t.canteenListHint);
   setElText('onboarding-diet-title', t.onboardingDietTitle);
   setElText('onboarding-tariff-title', t.onboardingTariffTitle);
   setElText('onboarding-allergen-title', t.onboardingAllergenTitle);
   setElText('onboarding-allergen-desc', t.onboardingAllergenDesc);
   setElText('onboarding-allergen-warning', t.onboardingAllergenWarning);
+  setElText('onboarding-lang-title', t.language);
+  setElText('onboarding-theme-title', t.themeTitle);
+  setElText('onboarding-reset-title', t.resetTitle);
 
   setElText('app-menu-title', t.menuTitle);
   setElText('menu-item-settings-title', t.menuSettings);
   setElText('menu-item-settings-desc', t.menuSettingsDesc);
   setElText('menu-item-stats-title', t.menuStats);
   setElText('menu-item-stats-desc', t.menuStatsDesc);
+  const isDark = document.documentElement.classList.contains('dark');
+  setElText('theme-toggle-text', isDark ? t.menuThemeLight : t.menuThemeDark);
 
   setElText('stats-modal-title', t.statsTitle);
   setElText('stats-modal-subheading', t.statsSubtitle);
-  setElText('stats-storage-badge', t.statsStorageBadge);
   setElText('stats-close-footer-btn-text', t.closeBtn);
 
-  const installTitle = document.getElementById('install-title');
-  if (installTitle) {
-    installTitle.innerHTML = `${getIconHTML('add_to_home_screen', 'text-primary-container dark:text-price-badge text-lg')} ${escapeHtml(t.installTitle)}`;
-  }
+  setElText('install-title', t.installTitle);
   setElText('install-desc', t.installDesc);
-  setElText('badge-privacy', t.badgePrivacy);
-  setElText('badge-size', t.badgeSize);
-  setElText('badge-perms', t.badgePerms);
-  setElText('badge-offline', t.badgeOffline);
+  setElText('submit-onboarding-btn', state.isFirstVisit ? t.submitBtn : t.saveBtn);
+}
 
-  const submitBtn = document.getElementById('submit-onboarding-btn');
-  if (submitBtn) {
-    submitBtn.innerHTML = `${escapeHtml(t.submitBtn)} ${getIconHTML('arrow_forward', 'text-xl')}`;
+function getActiveDay() {
+  return state.menuData?.find((d) => d.date === state.activeDate) || null;
+}
+
+/**
+ * Baut die genannten Teile neu auf und hält dabei den Tastaturfokus.
+ *
+ * @param {{ dates?: boolean, diet?: boolean, filters?: boolean, tray?: boolean, feed?: boolean }} [parts]
+ */
+function render({ dates = false, diet = false, filters = false, tray = false, feed = true } = {}) {
+  const focus = captureFocus();
+  if (dates) renderDateSelector(state);
+  if (diet) renderDietToggle(state);
+  if (filters) renderQuickFilterBar(state);
+  if (tray) renderTrayBar(state);
+  if (feed) renderCanteenMenu(getActiveDay(), state);
+  restoreFocus(focus);
+}
+
+function setSearchOpen(open) {
+  state.searchOpen = open;
+  if (!open) state.searchQuery = '';
+  const t = state.translations[state.lang];
+  const btn = document.getElementById('search-toggle-btn');
+  setAriaExpanded(btn, open);
+  btn?.setAttribute('aria-label', open ? t.searchCloseAria : t.searchOpenAria);
+  render({ dates: true, filters: true });
+  if (open) {
+    document.getElementById('dish-search-input')?.focus();
+  } else {
+    btn?.focus();
   }
 }
 
 export function renderFullApp() {
-  renderDateSelector(state);
-  renderDietToggle(state);
-  renderQuickFilterBar(state);
   renderOfflineBanner(state);
-  renderTrayBar(state);
-
   if (state.announcementsData) {
     renderAnnouncements(state.announcementsData, state);
   }
-
-  if (state.menuData && state.activeDate) {
-    const dayObj = state.menuData.find((d) => d.date === state.activeDate);
-    renderCanteenMenu(dayObj, state);
-  } else {
-    renderCanteenMenu(null, state);
-  }
+  render({ dates: true, diet: true, filters: true, tray: true });
 }
 
 function selectTargetDate(days) {
@@ -409,66 +467,91 @@ function selectTargetDate(days) {
   });
 }
 
-async function fetchAndRenderMenu({ showLoadingSkeleton = true, silent = false } = {}) {
+/** Zeigt den gespeicherten Speiseplan, falls vorhanden. */
+function renderCachedMenu() {
   const cached = loadMenuCache();
-  const hadCachedMenu = Boolean(cached && cached.data && cached.data.length > 0);
-  const previousMenuJson = state.menuData ? JSON.stringify(state.menuData) : null;
+  if (!cached) return false;
+  state.menuData = cached.data;
+  state.cacheTimestamp = cached.timestamp;
+  shownMenuJson = cached.json;
+  selectTargetDate(state.menuData);
+  renderFullApp();
+  return true;
+}
 
-  if (hadCachedMenu && !state.menuData) {
-    state.menuData = cached.data;
-    state.cacheTimestamp = cached.timestamp;
-    selectTargetDate(state.menuData);
-    renderFullApp();
-  } else if (showLoadingSkeleton && !state.menuData) {
+async function fetchAndRenderMenu() {
+  if (!state.menuData && !renderCachedMenu()) {
     renderSkeletons();
   }
 
-  state.lastFetchAttemptMs = Date.now();
-  const { startIso, endIso } = getFetchDateRange();
-
   try {
-    const freshMenu = await fetchWeekMenuData(startIso, endIso);
+    const freshMenu = await callRpc('public_get_week_menu', {
+      ...getRpcDateRange(),
+      p_dedup_fields: ['name_de', 'location', 'ort_id']
+    });
     const validation = validateWeekMenu(freshMenu);
     if (!validation.valid) {
       throw new Error(`Invalid RPC menu payload: ${validation.error}`);
     }
 
-    const wasOffline = state.isOffline;
-    state.isOffline = false;
-    state.favorites = getFavoritesV2();
-    saveMenuCache(freshMenu);
+    const compactMenu = compactMenuPayload(freshMenu);
+    const freshJson = JSON.stringify(compactMenu);
+    const isUnchanged = freshJson === shownMenuJson;
+    const previousDate = state.activeDate;
 
-    const freshJson = JSON.stringify(freshMenu);
-    state.menuData = freshMenu;
+    state.isOffline = false;
+    saveMenuCache(freshJson);
+    if (!isUnchanged) {
+      state.menuData = compactMenu;
+      shownMenuJson = freshJson;
+    }
     selectTargetDate(state.menuData);
 
-    if (!hadCachedMenu || wasOffline || freshJson !== previousMenuJson) {
-      renderFullApp();
-    } else {
+    // Unveränderte Daten nicht neu aufbauen: Scrollposition und Aufgeklapptes bleiben
+    if (isUnchanged && previousDate === state.activeDate) {
       renderOfflineBanner(state);
+    } else {
+      renderFullApp();
     }
   } catch (err) {
     logger.warn('Network fetch failed, using cache fallback if available:', err);
-    if (state.menuData && state.menuData.length > 0) {
+    if (state.menuData) {
       state.isOffline = true;
       renderOfflineBanner(state);
-    } else if (!silent) {
-      const t = state.translations[state.lang];
-      renderError(t.errorLoad, state);
+    } else {
+      renderError(state.translations[state.lang].errorLoad, state);
     }
+  }
+}
+
+function refreshAll() {
+  return Promise.all([fetchAndRenderMenu(), fetchAnnouncements(), fetchNotices()]);
+}
+
+// Der Archiv-/Statistikbereich wird erst beim Öffnen geladen
+let statsUi = null;
+
+async function openStats() {
+  try {
+    statsUi = statsUi || (await import('./src/ui/stats-modal.js'));
+    statsUi.showStatsModal(state, modalState);
+  } catch (err) {
+    logger.warn('Could not load stats module:', err);
+    const t = state.translations[state.lang];
+    showToast(t.statsLoadError, 'warning', { closeLabel: t.closeBtn });
   }
 }
 
 async function handleShareDish(dishName, dishPrice, canteenKey) {
   const canteenName = CANTEENS[canteenKey]?.name || 'KStW Mensa';
-  const dObj = formatDateSelector(state.activeDate, state.todayIso, state.lang);
-  const dateLabel = `${dObj.dayName}, ${dObj.dayNum}`;
+  const dateLabel = formatDateHeader(state.activeDate, state.lang);
 
   const shareUrl = new URL(window.location.origin + window.location.pathname);
   if (canteenKey) shareUrl.searchParams.set('canteen', canteenKey);
   if (state.activeDate) shareUrl.searchParams.set('date', state.activeDate);
 
-  const shareText = `🍽️ ${dishName} (${dishPrice})\n📍 ${canteenName} · ${dateLabel}\n🔗 ${shareUrl.toString()}`;
+  const title = dishPrice ? `${dishName} (${dishPrice})` : dishName;
+  const shareText = `${title}\n${canteenName}, ${dateLabel}\n${shareUrl.toString()}`;
 
   if (navigator.share) {
     try {
@@ -501,6 +584,16 @@ function findDishByKey(dishKey) {
   return null;
 }
 
+/** Berechnet Entfernungen zu allen Mensen und merkt sich die nächste der gewählten Mensen. */
+function applyUserCoords(lat, lon) {
+  const { distancesKm, nearestMensaKey } = computeCanteenDistances(Object.keys(CANTEENS), CANTEENS, lat, lon);
+  const [nearestSelected] = state.selectedCanteens
+    .filter((key) => CANTEENS[key]?.type === 'mensa' && distancesKm[key] != null)
+    .sort((a, b) => distancesKm[a] - distancesKm[b]);
+  state.canteenDistancesKm = distancesKm;
+  state.nearestMensaKey = nearestSelected || nearestMensaKey;
+}
+
 export function updateUserLocationDistances({ silent = false } = {}) {
   const t = state.translations[state.lang] || TRANSLATIONS.de;
   if (!navigator.geolocation || !navigator.geolocation.getCurrentPosition) {
@@ -520,36 +613,13 @@ export function updateUserLocationDistances({ silent = false } = {}) {
         // ignore sessionStorage errors
       }
 
-      const { distancesKm, nearestMensaKey } = computeCanteenDistances(
-        Object.keys(CANTEENS),
-        CANTEENS,
-        lat,
-        lon
-      );
-      state.canteenDistancesKm = distancesKm;
-
-      const selectedMensaKeys = (state.selectedCanteens || []).filter(
-        (k) => CANTEENS[k]?.type === 'mensa'
-      );
-      let minMensaDist = Infinity;
-      let userNearestMensaKey = null;
-      for (const k of selectedMensaKeys) {
-        const d = distancesKm[k];
-        if (d != null && d < minMensaDist) {
-          minMensaDist = d;
-          userNearestMensaKey = k;
-        }
-      }
-      state.nearestMensaKey = userNearestMensaKey || nearestMensaKey;
+      applyUserCoords(lat, lon);
 
       if (!silent) {
         showToast(t.sortedByDistanceToast || 'Entfernungen berechnet', 'check_circle', { closeLabel: t.closeBtn });
       }
 
-      const dayObj = state.menuData
-        ? state.menuData.find((x) => x.date === state.activeDate)
-        : null;
-      renderCanteenMenu(dayObj, state);
+      render();
     },
     (_err) => {
       if (!silent) {
@@ -571,21 +641,16 @@ function setupEventListeners() {
 
     switch (action) {
       case 'jump-today': {
-        if (state.menuData && state.menuData.some((d) => d.date === state.todayIso)) {
-          state.activeDate = state.todayIso;
-          renderFullApp();
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }
+        state.activeDate = getHomeDate(state.menuData, state.todayIso);
+        render({ dates: true, tray: true });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
         break;
       }
       case 'select-date': {
         const d = actionBtn.getAttribute('data-date');
         if (d && d !== state.activeDate) {
           state.activeDate = d;
-          renderDateSelector(state);
-          const dayObj = state.menuData ? state.menuData.find((x) => x.date === d) : null;
-          renderCanteenMenu(dayObj, state);
-          renderTrayBar(state);
+          render({ dates: true, tray: true });
         }
         break;
       }
@@ -594,42 +659,33 @@ function setupEventListeners() {
         if (diet && diet !== state.diet) {
           state.diet = diet;
           localStorage.setItem('kstw_diet', diet);
-          renderDietToggle(state);
-          renderDateSelector(state);
-          const dayObj = state.menuData
-            ? state.menuData.find((x) => x.date === state.activeDate)
-            : null;
-          renderCanteenMenu(dayObj, state);
+          render({ dates: true, diet: true });
         }
         break;
       }
       case 'quick-filter-toggle': {
         const filterKey = actionBtn.getAttribute('data-filter');
-        if (filterKey === 'favoritesOnly') {
-          state.favoritesOnly = !state.favoritesOnly;
-        } else if (filterKey === 'under250') {
-          state.under250 = !state.under250;
-        } else if (filterKey === 'excludePork') {
-          state.excludePork = !state.excludePork;
-          localStorage.setItem('kstw_exclude_pork', state.excludePork ? 'true' : 'false');
+        if (filterKey === 'favoritesOnly' || filterKey === 'under250') {
+          state[filterKey] = !state[filterKey];
+          render({ dates: true, filters: true });
         }
-        renderQuickFilterBar(state);
-        renderDateSelector(state);
-        const dayObj = state.menuData
-          ? state.menuData.find((x) => x.date === state.activeDate)
-          : null;
-        renderCanteenMenu(dayObj, state);
+        break;
+      }
+      case 'toggle-search': {
+        setSearchOpen(!state.searchOpen);
         break;
       }
       case 'clear-search': {
         state.searchQuery = '';
-        renderQuickFilterBar(state);
-        renderDateSelector(state);
-        const dayObj = state.menuData
-          ? state.menuData.find((x) => x.date === state.activeDate)
-          : null;
-        renderCanteenMenu(dayObj, state);
+        render({ dates: true, filters: true });
         document.getElementById('dish-search-input')?.focus();
+        break;
+      }
+      case 'toggle-theme': {
+        const pref = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
+        setThemePreference(pref);
+        applyTheme(pref);
+        applyLanguage();
         break;
       }
       case 'buffet-preset': {
@@ -640,16 +696,11 @@ function setupEventListeners() {
           const resultEl = calcContainer.querySelector('[data-buffet-result]');
           if (resultEl && !isNaN(rate)) {
             const total = formatPrice(calculateBuffetPrice(rate, grams));
-            resultEl.textContent = `${grams}g ≈ ${total}`;
+            resultEl.textContent = `${grams} g ≈ ${total}`;
           }
           calcContainer.querySelectorAll('[data-action="buffet-preset"]').forEach((btn) => {
             const isSelected = parseInt(btn.getAttribute('data-grams'), 10) === grams;
             setAriaPressed(btn, isSelected);
-            btn.className = `px-2 py-1 min-h-[28px] rounded-md text-[11px] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-price-badge ${
-              isSelected
-                ? 'bg-amber-500 text-slate-950 font-bold shadow-xs'
-                : 'bg-white/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-amber-100 dark:hover:bg-slate-700 font-medium'
-            }`;
           });
         }
         break;
@@ -663,11 +714,7 @@ function setupEventListeners() {
           showToast(isAdded ? t.favoriteAddedToast : t.favoriteRemovedToast, isAdded ? 'favorite' : 'favorite_border', {
             closeLabel: t.closeBtn
           });
-          renderDateSelector(state);
-          const dayObj = state.menuData
-            ? state.menuData.find((x) => x.date === state.activeDate)
-            : null;
-          renderCanteenMenu(dayObj, state);
+          render({ dates: true });
         }
         break;
       }
@@ -726,10 +773,7 @@ function setupEventListeners() {
               }
             }
           }
-          const dayObj = state.menuData
-            ? state.menuData.find((x) => x.date === state.activeDate)
-            : null;
-          renderCanteenMenu(dayObj, state);
+          render();
         }
         break;
       }
@@ -737,25 +781,18 @@ function setupEventListeners() {
         const dishKey = actionBtn.getAttribute('data-dish-key');
         if (dishKey && Array.isArray(state.tray)) {
           state.tray = state.tray.filter((item) => item.key !== dishKey);
-          renderTrayBar(state);
-          const dayObj = state.menuData
-            ? state.menuData.find((x) => x.date === state.activeDate)
-            : null;
-          renderCanteenMenu(dayObj, state);
+          render({ tray: true });
         }
         break;
       }
       case 'tray-expand-toggle': {
         state.trayExpanded = !state.trayExpanded;
-        renderTrayBar(state);
+        render({ tray: true, feed: false });
         break;
       }
       case 'tray-clear': {
         clearTray(state);
-        const dayObj = state.menuData
-          ? state.menuData.find((x) => x.date === state.activeDate)
-          : null;
-        renderCanteenMenu(dayObj, state);
+        render();
         break;
       }
       case 'tray-share': {
@@ -786,11 +823,11 @@ function setupEventListeners() {
       }
       case 'menu-open-stats': {
         hideAppMenu(modalState, false);
-        showStatsModal(state, modalState);
+        openStats();
         break;
       }
       case 'close-stats-modal': {
-        hideStatsModal(modalState);
+        statsUi?.hideStatsModal(modalState);
         break;
       }
       case 'stats-timeframe': {
@@ -799,9 +836,9 @@ function setupEventListeners() {
           state.statsFilterTimeframe = tf;
           state.statsSelectedPoint = null;
           if (tf === 'all-time' && !state.allTimeStatsData) {
-            loadAllTimeStats(state);
+            statsUi?.loadAllTimeStats(state);
           } else {
-            renderStatsContent(state);
+            statsUi?.renderStatsContent(state);
           }
         }
         break;
@@ -810,7 +847,7 @@ function setupEventListeners() {
         const cat = actionBtn.getAttribute('data-category');
         if (cat && cat !== state.statsFilterCategory) {
           state.statsFilterCategory = cat;
-          renderStatsContent(state);
+          statsUi?.renderStatsContent(state);
         }
         break;
       }
@@ -819,7 +856,7 @@ function setupEventListeners() {
         if (sc && sc !== state.statsFilterCanteen) {
           state.statsFilterCanteen = sc;
           state.statsSelectedPoint = null;
-          renderStatsContent(state);
+          statsUi?.renderStatsContent(state);
         }
         break;
       }
@@ -827,7 +864,7 @@ function setupEventListeners() {
         const m = actionBtn.getAttribute('data-mode');
         if (m && m !== state.statsChartMode) {
           state.statsChartMode = m;
-          renderStatsContent(state);
+          statsUi?.renderStatsContent(state);
         }
         break;
       }
@@ -841,19 +878,19 @@ function setupEventListeners() {
           } else {
             state.statsSelectedPoint = { month, diet };
           }
-          renderStatsContent(state);
+          statsUi?.renderStatsContent(state);
         }
         break;
       }
       case 'stats-retry-alltime': {
         state.allTimeStatsData = null;
-        loadAllTimeStats(state);
+        statsUi?.loadAllTimeStats(state);
         break;
       }
       case 'radar-jump': {
         const targetDate = actionBtn.getAttribute('data-date');
         if (targetDate) {
-          hideStatsModal(modalState);
+          statsUi?.hideStatsModal(modalState);
           state.activeDate = targetDate;
           renderFullApp();
           window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -896,21 +933,23 @@ function setupEventListeners() {
         }
         break;
       }
-      case 'onboarding-exclude-pork': {
-        if (state.settingsDraft) {
-          state.settingsDraft.excludePork = !state.settingsDraft.excludePork;
-        } else {
-          state.excludePork = !state.excludePork;
+      case 'onboarding-theme': {
+        const pref = actionBtn.getAttribute('data-theme');
+        if (pref && state.settingsDraft) {
+          state.settingsDraft.theme = pref;
+          applyTheme(pref);
+          initOnboardingUI(state, applyLanguage);
         }
-        initOnboardingUI(state, applyLanguage);
         break;
       }
       case 'reset-app-prompt': {
         renderResetConfirm(state);
+        document.querySelector('[data-action="reset-app-cancel"]')?.focus();
         break;
       }
       case 'reset-app-cancel': {
         renderResetButton(state);
+        document.querySelector('[data-action="reset-app-prompt"]')?.focus();
         break;
       }
       case 'reset-app-confirm': {
@@ -920,10 +959,12 @@ function setupEventListeners() {
         state.diet = 'all';
         state.allergies = [];
         state.tariff = 'student';
-        state.excludePork = false;
-        state.favorites = [];
+        state.excludedMeats = [];
+        state.favorites = getFavoritesV2();
         state.isFirstVisit = true;
         state.settingsDraft = null;
+        // Nicht gespeicherte Vorschau des Farbschemas zurücknehmen
+        applyTheme(getThemePreference());
         showToast(t.resetAppDoneToast, 'check_circle', { closeLabel: t.closeBtn });
         showOnboarding(true, state, modalState, applyLanguage);
         break;
@@ -961,7 +1002,7 @@ function setupEventListeners() {
         break;
       }
       case 'retry-fetch': {
-        fetchAndRenderMenu({ showLoadingSkeleton: false, silent: false });
+        refreshAll();
         break;
       }
       case 'toggle-extra': {
@@ -976,6 +1017,7 @@ function setupEventListeners() {
         });
 
         const nextExpanded = !isExpanded;
+        state.expandedExtras[target] = nextExpanded;
         actionBtn.setAttribute('data-expanded', nextExpanded ? 'true' : 'false');
         setAriaExpanded(actionBtn, nextExpanded);
 
@@ -1007,10 +1049,6 @@ function setupEventListeners() {
             localStorage.setItem('kstw_canteens', JSON.stringify(state.selectedCanteens));
           }
           initOnboardingUI(state, applyLanguage);
-          const dayObj = state.menuData
-            ? state.menuData.find((x) => x.date === state.activeDate)
-            : null;
-          renderCanteenMenu(dayObj, state);
         }
         break;
       }
@@ -1019,10 +1057,7 @@ function setupEventListeners() {
         if (dishKey) {
           if (!state.openComboDrawers) state.openComboDrawers = {};
           state.openComboDrawers[dishKey] = !state.openComboDrawers[dishKey];
-          const dayObj = state.menuData
-            ? state.menuData.find((x) => x.date === state.activeDate)
-            : null;
-          renderCanteenMenu(dayObj, state);
+          render();
         }
         break;
       }
@@ -1037,10 +1072,7 @@ function setupEventListeners() {
           } else {
             state.dishSideCombos[dishKey] = [...current, sideClean];
           }
-          const dayObj = state.menuData
-            ? state.menuData.find((x) => x.date === state.activeDate)
-            : null;
-          renderCanteenMenu(dayObj, state);
+          render();
         }
         break;
       }
@@ -1051,11 +1083,8 @@ function setupEventListeners() {
   document.addEventListener('input', (e) => {
     if (e.target && e.target.id === 'dish-search-input') {
       state.searchQuery = e.target.value || '';
-      renderDateSelector(state);
-      const dayObj = state.menuData
-        ? state.menuData.find((x) => x.date === state.activeDate)
-        : null;
-      renderCanteenMenu(dayObj, state);
+      document.getElementById('search-clear-btn')?.classList.toggle('hidden', !state.searchQuery);
+      render({ dates: true });
     }
   });
 
@@ -1064,7 +1093,7 @@ function setupEventListeners() {
     if (e.target && e.target.id === 'stats-canteen-select') {
       state.statsFilterCanteen = e.target.value;
       state.statsSelectedPoint = null;
-      renderStatsContent(state);
+      statsUi?.renderStatsContent(state);
     } else if (e.target && e.target.classList.contains('canteen-cb')) {
       const val = e.target.value;
       const targetObj = state.settingsDraft || state;
@@ -1087,33 +1116,42 @@ function setupEventListeners() {
       state.settingsDraft.allergies = Array.from(
         document.querySelectorAll('.allergen-cb:checked')
       ).map((cb) => cb.value);
+      initOnboardingUI(state, applyLanguage);
+    } else if (e.target && e.target.classList.contains('meat-cb') && state.settingsDraft) {
+      state.settingsDraft.excludedMeats = Array.from(
+        document.querySelectorAll('.meat-cb:checked')
+      ).map((cb) => cb.value);
     }
   });
 
-  // Theme Toggle
-  const themeBtn = document.getElementById('theme-toggle');
-  if (themeBtn) {
-    themeBtn.addEventListener('click', () => {
-      const isDark = document.documentElement.classList.toggle('dark');
-      document.documentElement.classList.toggle('light', !isDark);
-      localStorage.setItem('theme', isDark ? 'dark' : 'light');
-      const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute('content', isDark ? '#0b1926' : '#00273e');
-    });
-  }
+  // Aufgeklapptes "Mehr" einer Gerichtskarte merken (toggle steigt nicht auf, daher capture)
+  document.addEventListener(
+    'toggle',
+    (e) => {
+      const key = e.target?.getAttribute?.('data-dish-more');
+      if (key) state.openDishMore[key] = e.target.open;
+    },
+    true
+  );
 
   // Onboarding / Settings Buttons
   document.getElementById('close-onboarding-btn')?.addEventListener('click', () => {
     cancelOnboarding(state, modalState, applyLanguage);
   });
   document.getElementById('submit-onboarding-btn')?.addEventListener('click', () => {
+    const wasFirstVisit = state.isFirstVisit;
     hideOnboarding(state, modalState, () => {
       applyLanguage();
       if (state.menuData) {
         selectTargetDate(state.menuData);
       }
       renderFullApp();
-      checkChangelogPrompt(state, modalState, () => showStatsModal(state, modalState));
+      if (wasFirstVisit) {
+        // Wer neu ist, braucht keine Liste der Neuerungen
+        localStorage.setItem('kstw_changelog_seen', CHANGELOG_VERSION);
+      } else {
+        checkChangelogPrompt(state, modalState);
+      }
     });
   });
 
@@ -1125,7 +1163,7 @@ function setupEventListeners() {
     if (e.target.id === 'app-menu-modal') hideAppMenu(modalState);
   });
   document.getElementById('stats-modal')?.addEventListener('click', (e) => {
-    if (e.target.id === 'stats-modal') hideStatsModal(modalState);
+    if (e.target.id === 'stats-modal') statsUi?.hideStatsModal(modalState);
   });
 
   // Keyboard navigation: Escape for all modals + Enter/Space for SVG chart points
@@ -1158,7 +1196,7 @@ function setupEventListeners() {
       }
       const statsModal = document.getElementById('stats-modal');
       if (statsModal && !statsModal.classList.contains('hidden')) {
-        hideStatsModal(modalState);
+        statsUi?.hideStatsModal(modalState);
         return;
       }
       const appMenuModal = document.getElementById('app-menu-modal');
@@ -1169,6 +1207,10 @@ function setupEventListeners() {
       const onboardingEl = document.getElementById('onboarding');
       if (onboardingEl && !onboardingEl.classList.contains('hidden') && !state.isFirstVisit) {
         cancelOnboarding(state, modalState, applyLanguage);
+        return;
+      }
+      if (state.searchOpen && onboardingEl?.classList.contains('hidden')) {
+        setSearchOpen(false);
       }
     }
   });
@@ -1191,32 +1233,32 @@ function setupEventListeners() {
   );
 
   // Foreground resume & online recovery
+  let lastResumeCheckMs = 0;
   const handleResumeCheck = () => {
-    const newTodayIso = getBerlinTodayDate();
-    const dayRolledOver = newTodayIso !== state.todayIso;
-    if (dayRolledOver) {
-      state.todayIso = newTodayIso;
-    }
+    const now = Date.now();
+    const decision = needsRefresh(state.cacheTimestamp, now, state.todayIso, lastResumeCheckMs);
+    if (decision.throttled) return;
+    lastResumeCheckMs = now;
 
-    const shouldFetch = needsRefresh({
-      lastFetchAttemptMs: state.lastFetchAttemptMs,
-      cacheTimestampMs: state.cacheTimestamp,
-      nowMs: Date.now(),
-      isOffline: state.isOffline,
-      currentTodayIso: newTodayIso,
-      stateTodayIso: state.todayIso,
-      throttleMs: DEFAULT_THROTTLE_MS,
-      maxCacheAgeMs: MAX_CACHE_AGE_MS
-    });
-
-    if (dayRolledOver || shouldFetch) {
-      fetchAndRenderMenu({ showLoadingSkeleton: false, silent: true });
-      fetchAnnouncements();
-    } else if (state.menuData && state.activeDate === state.todayIso) {
-      const dayObj = state.menuData.find((d) => d.date === state.activeDate);
-      renderCanteenMenu(dayObj, state);
+    if (decision.dayChanged) {
+      state.todayIso = decision.currentBerlinDay;
+      state.activeDate = null;
+      if (state.menuData) {
+        selectTargetDate(state.menuData);
+        renderFullApp();
+      }
+    } else if (state.menuData) {
+      render();
     }
+    if (decision.shouldFetchBackground) refreshAll();
   };
+
+  // Bleibt die App über Mitternacht im Vordergrund, kommt kein Ereignis
+  setInterval(() => {
+    if (document.visibilityState === 'visible' && getBerlinTodayDate() !== state.todayIso) {
+      handleResumeCheck();
+    }
+  }, 60 * 1000);
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
@@ -1231,57 +1273,50 @@ function setupEventListeners() {
   });
 
   window.addEventListener('online', () => {
-    if (state.isOffline) {
-      fetchAndRenderMenu({ showLoadingSkeleton: false, silent: true });
-      fetchAnnouncements();
-    }
+    if (state.isOffline || !state.menuData) refreshAll();
   });
+
+  window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
+    if (state.settingsDraft) return;
+    applyTheme(getThemePreference());
+    applyLanguage();
+  });
+}
+
+function removeSplash() {
+  const splash = document.getElementById('app-splash');
+  if (!splash) return;
+  splash.classList.add('fade-out');
+  setTimeout(() => splash.remove(), 150);
 }
 
 // --- INITIALIZATION ---
 
-export async function init() {
+export function init() {
   applyLanguage();
-  initOnboardingUI(state, applyLanguage);
-  initInstallPrompt(state);
   setupEventListeners();
+  initInstallPrompt(state);
+  state.notices = loadNoticesCache();
 
   // Load cached user coords from sessionStorage if available
   try {
-    if (typeof sessionStorage !== 'undefined') {
-      const cachedCoordsRaw = sessionStorage.getItem('kstw_user_coords');
-      if (cachedCoordsRaw) {
-        const coords = JSON.parse(cachedCoordsRaw);
-        if (coords && typeof coords.lat === 'number' && typeof coords.lon === 'number') {
-          const { distancesKm, nearestMensaKey } = computeCanteenDistances(
-            Object.keys(CANTEENS),
-            CANTEENS,
-            coords.lat,
-            coords.lon
-          );
-          state.canteenDistancesKm = distancesKm;
-          const selectedMensaKeys = (state.selectedCanteens || []).filter(
-            (k) => CANTEENS[k]?.type === 'mensa'
-          );
-          let minMensaDist = Infinity;
-          let userNearestMensaKey = null;
-          for (const k of selectedMensaKeys) {
-            const d = distancesKm[k];
-            if (d != null && d < minMensaDist) {
-              minMensaDist = d;
-              userNearestMensaKey = k;
-            }
-          }
-          state.nearestMensaKey = userNearestMensaKey || nearestMensaKey;
-        }
-      }
+    const coords = JSON.parse(sessionStorage.getItem('kstw_user_coords') || 'null');
+    if (typeof coords?.lat === 'number' && typeof coords?.lon === 'number') {
+      applyUserCoords(coords.lat, coords.lon);
     }
   } catch {
     // ignore sessionStorage errors
   }
 
+  // Erstes Bild aus dem Speicher (oder Skelett), Netzabruf läuft danach im Hintergrund
+  refreshAll();
+  if (state.isFirstVisit) {
+    showOnboarding(true, state, modalState, applyLanguage);
+  }
+  removeSplash();
+
   // Check geolocation permission state and update in background if already granted
-  if (typeof navigator !== 'undefined' && navigator.permissions?.query) {
+  if (navigator.permissions?.query) {
     navigator.permissions
       .query({ name: 'geolocation' })
       .then((result) => {
@@ -1293,42 +1328,23 @@ export async function init() {
   }
 
   registerSW(state, modalState);
-  initPullToRefresh(async () => {
-    await Promise.all([
-      fetchAndRenderMenu({ showLoadingSkeleton: false, silent: false }),
-      fetchAnnouncements()
-    ]);
-  });
-
-  if (state.isFirstVisit) {
-    showOnboarding(true, state, modalState, applyLanguage);
-  } else {
-    checkChangelogPrompt(state, modalState, () => showStatsModal(state, modalState));
-    checkAllergenPrompt(state, modalState, () => {
-      showOnboarding(false, state, modalState, applyLanguage);
-      const detailsEl = document.getElementById('allergen-details-accordion');
-      if (detailsEl) {
-        detailsEl.open = true;
-        setTimeout(() => detailsEl.scrollIntoView({ behavior: 'smooth', block: 'center' }), 200);
-      }
-    });
-  }
-
+  initPullToRefresh(refreshAll, state);
   checkUpdatedToast(state);
-  fetchAnnouncements();
-  try {
-    await fetchAndRenderMenu({ showLoadingSkeleton: true, silent: false });
-  } catch (err) {
-    logger.error('Startup menu fetch error:', err);
-  } finally {
-    const splash = document.getElementById('app-splash');
-    if (splash) {
-      setTimeout(() => {
-        splash.classList.add('fade-out');
-        setTimeout(() => splash.remove(), 500);
-      }, 300);
-    }
+
+  if (state.isFirstVisit) return;
+  if (deepLinkSettings) {
+    showOnboarding(false, state, modalState, applyLanguage);
+    return;
   }
+  checkChangelogPrompt(state, modalState);
+  checkAllergenPrompt(state, modalState, () => {
+    showOnboarding(false, state, modalState, applyLanguage);
+    const detailsEl = document.getElementById('allergen-details-accordion');
+    if (detailsEl) {
+      detailsEl.open = true;
+      setTimeout(() => detailsEl.scrollIntoView({ block: 'start' }), 200);
+    }
+  });
 }
 
 if (typeof document !== 'undefined') {

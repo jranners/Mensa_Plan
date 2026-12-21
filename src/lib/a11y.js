@@ -103,3 +103,34 @@ export function setAriaExpanded(element, isExpanded) {
     element.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
   }
 }
+
+// Zustand, der sich durch die Aktion selbst ändert, taugt nicht zum Wiederfinden
+const VOLATILE_ATTRIBUTES = new Set(['data-expanded', 'data-count', 'data-dish-price']);
+
+/**
+ * Merkt sich das fokussierte Bedienelement vor einem Neuaufbau per innerHTML.
+ *
+ * @returns {{ element: Element, selector: string }|null}
+ */
+export function captureFocus() {
+  const el = typeof document !== 'undefined' ? document.activeElement : null;
+  if (!el || el === document.body || typeof el.getAttributeNames !== 'function') return null;
+  if (el.id) return { element: el, selector: `[id="${CSS.escape(el.id)}"]` };
+  if (!el.hasAttribute('data-action')) return null;
+  const selector = el
+    .getAttributeNames()
+    .filter((name) => name.startsWith('data-') && !VOLATILE_ATTRIBUTES.has(name))
+    .map((name) => `[${name}="${CSS.escape(el.getAttribute(name))}"]`)
+    .join('');
+  return { element: el, selector };
+}
+
+/**
+ * Setzt den Fokus nach dem Neuaufbau wieder auf das entsprechende Element.
+ *
+ * @param {{ element: Element, selector: string }|null} token - Ergebnis von captureFocus
+ */
+export function restoreFocus(token) {
+  if (!token || token.element.isConnected) return;
+  document.querySelector(token.selector)?.focus({ preventScroll: true });
+}

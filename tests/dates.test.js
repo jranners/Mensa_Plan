@@ -8,6 +8,7 @@ import {
   formatDateSelector,
   formatDateHeader,
   pickActiveDate,
+  getHomeDate,
   getAllowedMenuDates
 } from '../src/lib/dates.js';
 
@@ -225,6 +226,26 @@ describe('dates module', () => {
         todayIso: '2026-10-05'
       });
       expect(selected).toBe('2026-10-05');
+    });
+
+    it('bleibt auf heute, wenn nur noch vergangene Tage vorliegen (Ferien)', () => {
+      const selected = pickActiveDate({
+        datesWithMeals: ['2026-12-17', '2026-12-18'],
+        allAvailableDates: ['2026-12-17', '2026-12-18'],
+        todayIso: '2026-12-24'
+      });
+      expect(selected).toBe('2026-12-24');
+    });
+  });
+
+  describe('getHomeDate', () => {
+    const day = (date) => ({ date, dishes: [{ id: '1' }] });
+
+    it('liefert heute, den nächsten Öffnungstag oder in den Ferien heute', () => {
+      expect(getHomeDate([day('2026-10-05'), day('2026-10-06')], '2026-10-05')).toBe('2026-10-05');
+      expect(getHomeDate([day('2026-10-09'), day('2026-10-12')], '2026-10-10')).toBe('2026-10-12');
+      expect(getHomeDate([day('2026-12-18')], '2026-12-24')).toBe('2026-12-24');
+      expect(getHomeDate(null, '2026-12-24')).toBe('2026-12-24');
     });
   });
 });

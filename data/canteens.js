@@ -10,6 +10,7 @@ export const CANTEENS = {
     "phone": "+49 221 944 053 426",
     "infokurz": "Mo - Fr 11.30 - 14.30 Uhr (MG Nord bis 18.15 Uhr)",
     "ort_id": "201",
+    "notice_groups": ["Mensa Zülpicher Straße"],
     "keywords": ["Zülpicher", "MZS", "Uni-Mensa", "Mensa Zülpicher Straße"],
     "screen_locations": [
       "MZS - EG Nord 1", "MZS - EG Nord 2", "MZS - EG Nord 3", "MZS - EG Süd 1", "MZS - EG Süd 2",
@@ -30,6 +31,7 @@ export const CANTEENS = {
     "phone": "+49 221 829 584 11",
     "infokurz": "Mo - Fr 11.00 - 14.15 Uhr",
     "ort_id": "281",
+    "notice_groups": ["Mensa Deutz", "Bistro Deutz"],
     "keywords": ["Deutz"],
     "screen_locations": [
       "Mensa Deutz", "Mensa Deutz - Foyer", "Mensa Deutz - Foyer Info-Display",
@@ -47,6 +49,7 @@ export const CANTEENS = {
     "phone": "+49 221 9320 328",
     "infokurz": "Mo - Fr 11.30 - 14.30 Uhr",
     "ort_id": "241",
+    "notice_groups": ["Mensa Südstadt"],
     "keywords": ["Südstadt"],
     "screen_locations": [
       "Mensa Südstadt", "Mensa Südstadt - Foyer EG",
@@ -64,6 +67,7 @@ export const CANTEENS = {
     "phone": "+49 221 9472 335",
     "infokurz": "Mo - Fr 11.15 - 14.30 Uhr",
     "ort_id": "271",
+    "notice_groups": ["Mensa Am Sportpark Müngersdorf"],
     "keywords": ["Sportpark", "SpoHo", "Müngersdorf"],
     "screen_locations": [
       "Mensa Am Sportpark Müngersdorf", "Mensa SpoHo - Abendmensa",
@@ -83,6 +87,7 @@ export const CANTEENS = {
     "phone": "+49 221 9415 573",
     "infokurz": "Mo - Do 11.00 - 17.00 Uhr\nFr 11.00 - 15.00 Uhr",
     "ort_id": null,
+    "notice_groups": ["Bistro E-Raum"],
     "keywords": ["E-Raum", "Uni E-Raum"],
     "screen_locations": [
       "Bistro E-Raum", "Bistro Uni-E-Raum - Fenster"
@@ -99,6 +104,7 @@ export const CANTEENS = {
     "phone": "+49 221 9469 384",
     "infokurz": "Mo - Fr 11.30 - 14.30 Uhr",
     "ort_id": "242",
+    "notice_groups": ["Mensa Claudiusstraße"],
     "keywords": ["Himmelsblick", "Claudiusstraße", "Mensa Claudiusstraße", "Mensa Claudiusstrasse"],
     "screen_locations": [
       "Mensa Claudiusstrasse", "Mensa Claudiusstraße - Café Himmelsblick", "NEU - Mensa Claudiusstraße - Café Himmelsblick"
@@ -115,6 +121,7 @@ export const CANTEENS = {
     "phone": "+49 2261 919 266",
     "infokurz": "Mo - Fr 11.15 - 14.30 Uhr",
     "ort_id": "291",
+    "notice_groups": ["Mensa Gummersbach"],
     "keywords": ["Gummersbach"],
     "screen_locations": [
       "Mensa Gummersbach", "Mensa Gummersbach - Theke 1 (Mitte)",
@@ -132,6 +139,7 @@ export const CANTEENS = {
     "phone": "+49 221 201 893 81",
     "infokurz": "Mo - Fr 11.30 - 14.30 Uhr",
     "ort_id": null,
+    "notice_groups": ["Mensa Kunsthochschule"],
     "keywords": ["Kunsthochschule", "Medien", "KHM"],
     "screen_locations": [
       "Mensa Kunsthochschule"
@@ -148,6 +156,7 @@ export const CANTEENS = {
     "phone": "+49 221 9129 486",
     "infokurz": "Mo - Fr 11.30 - 14.30 Uhr",
     "ort_id": null,
+    "notice_groups": ["Bistro Lindenthal"],
     "keywords": ["Lindenthal"],
     "screen_locations": [
       "Bistro Lindenthal", "Bistro Lindenthal - Warmausgabe"
@@ -164,6 +173,7 @@ export const CANTEENS = {
     "phone": "+49 221 9129 486",
     "infokurz": "Mo - Fr 11.30 - 14.15 Uhr",
     "ort_id": "261",
+    "notice_groups": ["Mensa Musikhochschule"],
     "keywords": ["Musikhochschule", "MuHo"],
     "screen_locations": [
       "Mensa MuHo - Theke 1 (links)", "Mensa MuHo - Theke 2 (rechts)", "Mensa Musikhochschule"
@@ -180,6 +190,7 @@ export const CANTEENS = {
     "phone": "+49 221 941 57 09",
     "infokurz": "Mo - Fr 11.00 - 14.15 Uhr",
     "ort_id": "231",
+    "notice_groups": ["Mensa Lindenthal"],
     "keywords": ["Robert-Koch-Straße", "Robert Koch", "Mensa Lindenthal"],
     "screen_locations": [
       "Mensa Lindenthal", "Mensa Lindenthal - Ausgabe 1 (Suppe/Fleisch, links)",
@@ -199,6 +210,7 @@ export const CANTEENS = {
     "phone": "+49 217 136 634 82",
     "infokurz": "Mo - Fr 11.00 - 13.30 Uhr",
     "ort_id": "235",
+    "notice_groups": ["Mensa Leverkusen"],
     "keywords": ["Leverkusen"],
     "screen_locations": [
       "Mensa Leverkusen", "Mensa Leverkusen - Mensa"
@@ -215,6 +227,7 @@ export const CANTEENS = {
     "phone": "+49 221 470 765 72",
     "infokurz": "Mo - Fr 11.30 - 14.30 Uhr",
     "ort_id": null,
+    "notice_groups": ["Mensa Zollstock"],
     "keywords": ["Zollstock"],
     "screen_locations": [
       "Mensa Zollstock - Ausgabe 1 (links)", "Mensa Zollstock - Ausgabe 2 (rechts)"
@@ -231,6 +244,7 @@ export const CANTEENS = {
     "phone": "+49 221 9415 570",
     "infokurz": "Mo - Fr 11.30 - 14.30 Uhr",
     "ort_id": null,
+    "notice_groups": ["Bistro PhilCafé"],
     "keywords": ["PhilCafé", "Phil Cafe"],
     "screen_locations": [
       "Bistro PhilCafé", "Bistro PhilCafé - Warmausgabe"

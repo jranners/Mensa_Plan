@@ -398,3 +398,15 @@ export function parseAllergensNamesMap(allergensNamesText, language = 'de') {
 
   return allergenMap;
 }
+
+/**
+ * Text zum Widerspruch zwischen "vegan/vegetarisch" und den angegebenen Allergenen.
+ *
+ * @param {{ type: string, codes: string[] }} conflict - dietConflict aus evaluateDishAllergies
+ * @param {Record<string, string>} t
+ * @returns {string}
+ */
+export function getDietConflictText(conflict, t) {
+  const text = conflict.type === 'vegan_with_non_vegan_allergen' ? t.conflictVeganText : t.conflictVegetarianText;
+  return text.replace('{codes}', conflict.codes.join(', '));
+}

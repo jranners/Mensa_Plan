@@ -2,13 +2,13 @@
  * Pure dish filtering functions for search queries, quick filters, and favorite stars.
  */
 import { getCustomFields, getDishPrice, cleanDishNameForFavorite } from './dish.js';
-import { getDishDietType, dishContainsPork } from './diet.js';
+import { getDishDietType, dishContainsExcludedMeat } from './diet.js';
 import { shouldExcludeDish } from './allergens.js';
 import { getCanteenKeyFromDish } from './canteen-match.js';
 
 /**
  * Checks if a dish matches active search query and quick filters
- * (pork exclusion, price cap < 2,50 €, favorites-only, diet, allergies).
+ * (excluded meats, price cap < 2,50 €, favorites-only, diet, allergies).
  *
  * @param {object} dish
  * @param {object} [filters={}]
@@ -22,8 +22,7 @@ export function dishMatchesSearchAndQuickFilters(dish, filters = {}) {
     searchQuery = '',
     search = '',
     query = '',
-    excludePork = false,
-    noPork = false,
+    excludedMeats = [],
     maxPrice = null,
     under250 = false,
     cheapOnly = false,
@@ -48,16 +47,14 @@ export function dishMatchesSearchAndQuickFilters(dish, filters = {}) {
     if (shouldExcludeDish(dish, allergies)) return false;
   }
 
-  // 3. Pork exclusion quick-filter
-  if (excludePork || noPork) {
-    if (dishContainsPork(dish)) return false;
-  }
+  // 3. Abgewählte Fleischarten ("Ich esse nicht")
+  if (dishContainsExcludedMeat(dish, excludedMeats)) return false;
 
   // 4. Price cap quick-filter (e.g. < 2,50 €)
   const effectiveMaxPrice = maxPrice != null ? maxPrice : ((under250 || cheapOnly) ? 2.50 : null);
   if (typeof effectiveMaxPrice === 'number' && effectiveMaxPrice > 0) {
     const price = getDishPrice(dish, tariff);
-    if (price == null || price > effectiveMaxPrice) return false;
+    if (!(price > 0) || price > effectiveMaxPrice) return false;
   }
 
   // 5. Favorites-only quick-filter
@@ -144,7 +141,7 @@ export function hasMatchingFavoriteOnDay(day, state = {}, canteensMap = null, is
     return dishMatchesSearchAndQuickFilters(dish, {
       diet: state?.diet || 'all',
       allergies: state?.allergies || [],
-      excludePork: Boolean(state?.excludePork || state?.noPork),
+      excludedMeats: state?.excludedMeats || [],
       maxPrice: state?.maxPrice ?? (state?.under250 || state?.cheapOnly ? 2.50 : null),
       tariff: state?.tariff || 'student',
       searchQuery: state?.searchQuery || ''

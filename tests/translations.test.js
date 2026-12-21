@@ -74,7 +74,18 @@ describe('Translations Parity & Integrity', () => {
       'favoritesRadarUpcoming',
       'favoritesRadarNoneUpcoming',
       'favoritesRadarCycleAvg',
-      'favoritesRadarLastSeen'
+      'favoritesRadarLastSeen',
+      'dietAll',
+      'excludedMeatsTitle',
+      'speciesLamb',
+      'speciesGame',
+      'labelAlcohol',
+      'labelKnolle',
+      'noUpcomingMenuTitle',
+      'noticeLabel',
+      'priceUnknown',
+      'footerText',
+      'footerLink'
     ];
 
     for (const key of requiredKeys) {

@@ -1,10 +1,11 @@
 import {
-  getCustomFields,
   getDishDisplayName,
   getDishComponentsList,
   getBrandAndSubTag,
+  getDishLineKey,
   getDishPrice,
   formatPrice,
+  classifyDish,
   isBuffetDish,
   getBuffetPricePer100g,
   calculateBuffetPrice,
@@ -13,15 +14,28 @@ import {
   extractDishCounter,
   cleanDishNameForFavorite
 } from '../lib/dish.js';
-import { getDishDietType, getDishMeatIcons } from '../lib/diet.js';
-import { getDishAllergens, evaluateDishAllergies } from '../lib/allergens.js';
+import { getDishDietType, getDishMeatIcons, getDishExtraLabels } from '../lib/diet.js';
+import { getDishAllergens, evaluateDishAllergies, getDietConflictText } from '../lib/allergens.js';
 import { isFavoriteV2 } from '../lib/storage.js';
 import { formatDateHeader } from '../lib/dates.js';
 import { escapeHtml } from '../lib/html.js';
 import { getIconHTML } from './icons.js';
 
+// Ausgeschrieben, damit Tailwind die Klassen findet
+const LINE_CLASSES = {
+  gruen: 'bg-linie-gruen',
+  blau: 'bg-linie-blau',
+  orange: 'bg-linie-orange',
+  grau: 'bg-linie-grau',
+  rot: 'bg-linie-rot',
+  gelb: 'bg-linie-gelb'
+};
+
+// Nur echte Menülinien des KStW werden als Text genannt
+const NAMED_LINES = ['HEIMSPIEL', 'WORLDWIDE', 'QUERBEET', 'STREETFOOD', 'SOZIALGERICHT', 'MEISTERWERK'];
+
 /**
- * Renders the active date header banner.
+ * Überschrift des gewählten Tages, bei Bedarf mit Link zum Abfragen des Standorts.
  *
  * @param {string} isoDate
  * @param {object} state
@@ -30,440 +44,316 @@ import { getIconHTML } from './icons.js';
 export function getDateHeaderHTML(isoDate, state) {
   if (!isoDate) return '';
   const t = state.translations[state.lang];
-  const formattedDate = formatDateHeader(isoDate, state.lang);
+  const hasDistances = Object.keys(state.canteenDistancesKm || {}).length > 0;
 
   return `
-    <div class="flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl bg-white/85 dark:bg-[#122338]/90 backdrop-blur-md border border-slate-200/80 dark:border-white/[0.08] shadow-xs">
-      <div class="w-8 h-8 rounded-xl bg-primary-container/10 dark:bg-price-badge/15 flex items-center justify-center text-primary-container dark:text-price-badge flex-shrink-0">
-        <span class="text-[18px] flex items-center">${getIconHTML('calendar_today')}</span>
-      </div>
-      <div class="flex flex-col min-w-0">
-        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400 leading-none mb-0.5">
-          ${escapeHtml(t.menuForPrefix)}
-        </span>
-        <h2 class="font-headline font-extrabold text-sm sm:text-base text-text-heading dark:text-white truncate leading-tight">
-          ${escapeHtml(formattedDate)}
-        </h2>
-      </div>
+    <div class="relative">
+      <h2 class="leading-tight">
+        <span class="block text-[14px] font-light">${escapeHtml(t.menuForPrefix)}</span>
+        <span class="block text-[20px] font-medium">${escapeHtml(formatDateHeader(isoDate, state.lang))}</span>
+      </h2>
+      ${
+        hasDistances
+          ? ''
+          : `<button type="button" data-action="request-user-location" class="text-btn absolute -top-3 right-0 underline underline-offset-2">${escapeHtml(t.enableDistanceBtn)}</button>`
+      }
     </div>
   `;
 }
 
 /**
- * Renders a category section header (e.g. Hauptgerichte, Meisterwerk, Beilagen).
+ * Überschrift eines Abschnitts (Hauptgerichte, Beilagen, …).
  *
- * @param {string} sectionKey
- * @param {number} count
+ * @param {'main'|'meisterwerk'|'buffet'|'side'|'dessert'} sectionKey
  * @param {object} state
  * @returns {string}
  */
-export function renderSectionHeader(sectionKey, count, state) {
+export function renderSectionHeader(sectionKey, state) {
   const t = state.translations[state.lang];
-  const sectionConfig = {
-    main: { label: t.sectionMain, icon: 'restaurant' },
-    meisterwerk: { label: t.sectionMeisterwerk, icon: 'workspace_premium' },
-    buffet: { label: t.sectionBuffet, icon: 'scale' },
-    side: { label: t.sectionSide, icon: 'grain' },
-    dessert: { label: t.sectionDessert, icon: 'icecream' }
+  const labels = {
+    main: t.sectionMain,
+    meisterwerk: t.sectionMeisterwerk,
+    buffet: t.sectionBuffet,
+    side: t.sectionSide,
+    dessert: t.sectionDessert
   };
 
-  const config = sectionConfig[sectionKey] || { label: sectionKey, icon: 'restaurant' };
-  const isMeisterwerk = sectionKey === 'meisterwerk';
-
-  const pillClasses = isMeisterwerk
-    ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-300/80 dark:border-amber-700/60 text-amber-800 dark:text-amber-300'
-    : 'bg-white/90 dark:bg-[#182c44] border-slate-200/90 dark:border-white/10 text-primary dark:text-slate-200';
-  const iconClasses = isMeisterwerk
-    ? 'text-amber-600 dark:text-amber-400'
-    : 'text-primary-container dark:text-price-badge';
-  const countClasses = isMeisterwerk
-    ? 'bg-amber-200/60 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200'
-    : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400';
-  const lineClasses = isMeisterwerk
-    ? 'from-amber-300/70 dark:from-amber-700/50'
-    : 'from-slate-300/80 dark:from-slate-700/80';
-
-  return `
-    <div class="col-span-full flex items-center gap-3 mt-4 mb-1">
-      <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl ${pillClasses} border shadow-xs">
-        <span class="${iconClasses} flex items-center text-[15px]">${getIconHTML(config.icon)}</span>
-        <h3 class="font-headline font-extrabold text-[11px] uppercase tracking-wider">
-          ${escapeHtml(config.label)}
-        </h3>
-        <span class="px-1.5 py-0.5 rounded-md ${countClasses} text-[10px] font-bold leading-none">
-          ${count}
-        </span>
-      </div>
-      <div class="h-px flex-1 bg-gradient-to-r ${lineClasses} to-transparent"></div>
-    </div>
-  `;
+  return `<h3 class="col-span-full mt-1 border-b border-line pb-1 text-[15px] font-medium dark:border-nightline">${escapeHtml(labels[sectionKey] || sectionKey)}</h3>`;
 }
 
 /**
- * Extracts serving time window and counter badge for a dish at a given canteen.
+ * Meta-Zeile eines Gerichts als Fließtext: Ernährung · Tierart · Linie · Theke · Uhrzeit.
  *
  * @param {object} dish
  * @param {string} canteenKey
  * @param {object} state
- * @returns {{ timeLabel: string|null, counterLabel: string|null }}
- */
-function getDishServingMeta(dish, canteenKey, state) {
-  const t = state.translations[state.lang];
-  const parsedTime = parseDishServingTime(dish);
-  let timeLabel = null;
-  if (parsedTime && parsedTime.servingTime) {
-    timeLabel = `${parsedTime.servingTime}${t.hoursSuffix}`;
-  }
-  const counterLabel = extractDishCounter(dish, canteenKey) || null;
-  return { timeLabel, counterLabel };
-}
-
-/**
- * Renders the species & animal-welfare badges (G, S, R, F, NL) for a dish.
- *
- * @param {object} dish
- * @param {Record<string, string>} t
+ * @param {{ isUnavailable: boolean, dietType: string, species: Array<object>, includedSides?: number }} info
  * @returns {string}
  */
-function renderSpeciesBadges(dish, t) {
-  const icons = getDishMeatIcons(dish);
-  if (!icons || icons.length === 0) return '';
+function renderMetaLine(dish, canteenKey, state, { isUnavailable, dietType, species, includedSides = 0 }) {
+  const t = state.translations[state.lang];
+  const parts = [];
+  const add = (text, classes = '', title = '') => {
+    if (!text) return;
+    parts.push(
+      `<span${classes ? ` class="${classes}"` : ''}${title ? ` title="${escapeHtml(title)}"` : ''}>${escapeHtml(text)}</span>`
+    );
+  };
 
-  return icons
-    .map((item) => {
-      const label = t[item.key] || item.labelDe;
-      const isNeuland = item.code === 'NL';
-      const colorClass = isNeuland
-        ? 'bg-emerald-50 text-emerald-800 border-emerald-200/80 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60'
-        : 'bg-slate-100 text-slate-700 border-slate-200/80 dark:bg-slate-800/80 dark:text-slate-300 dark:border-slate-700';
-      return `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-md border ${colorClass} inline-flex items-center gap-1" title="${escapeHtml(t.speciesDisclaimer)}"><span aria-hidden="true">${item.emoji}</span><span>${escapeHtml(label)}</span></span>`;
-    })
-    .join('');
+  if (dish.is_available === false) add(t.soldOut, 'font-medium text-error dark:text-error-dark');
+  if (dietType === 'vegan') add(t.veganLabel, 'font-medium text-vegan dark:text-vegan-dark');
+  if (dietType === 'vegetarian') add(t.vegetarianLabel, 'font-medium text-vegan dark:text-vegan-dark');
+  for (const item of [...species, ...getDishExtraLabels(dish)]) {
+    add(t[item.key] || item.labelDe, '', t.speciesDisclaimer);
+  }
+
+  const brand = getBrandAndSubTag(dish, t);
+  const isRepeatedInHeading = brand.brandKey === 'MEISTERWERK' && classifyDish(dish) === 'meisterwerk';
+  if (NAMED_LINES.includes(brand.brandKey) && !isRepeatedInHeading) add(brand.brandName);
+  add(brand.subTag);
+
+  if (includedSides > 0) add(includedSides === 2 ? t.includedTwoSides : t.includedOneSide);
+  add(extractDishCounter(dish, canteenKey));
+
+  const serving = parseDishServingTime(dish);
+  if (serving && serving.servingTime) {
+    const time = `${serving.servingTime.replace(/\s*-\s*/g, '–')}${t.hoursSuffix}`;
+    if (isUnavailable) add(`${time}, ${t.dishTimeEnded}`, 'font-medium text-error dark:text-error-dark');
+    else add(time);
+  }
+
+  if (parts.length === 0) return '';
+  return `<p class="mt-1 text-[13px] leading-snug text-muted dark:text-nightmuted">${parts.join('&nbsp;· ')}</p>`;
 }
 
 /**
- * Renders a full-sized card for a Main dish, Meisterwerk, or Buffet dish.
+ * Hinweise zu Allergenen. Sie erscheinen immer sichtbar in der Karte, nie nur im Aufklappbereich.
  *
  * @param {object} dish
- * @param {boolean} isUnavailable
+ * @param {object} state
+ * @returns {string}
+ */
+function renderAllergyWarnings(dish, state) {
+  const t = state.translations[state.lang];
+  const result = evaluateDishAllergies(dish, state.allergies);
+  const texts = [];
+
+  if (Array.isArray(state.allergies) && state.allergies.length > 0) {
+    if (result.hasNoInfo) texts.push(t.missingAllergensWarning);
+    if (result.uncertainBy.length > 0) texts.push(t.uncertainDessertBadge);
+  }
+  if (result.dietConflict && (state.diet === 'vegan' || state.diet === 'vegetarian')) {
+    texts.push(getDietConflictText(result.dietConflict, t));
+  }
+
+  return texts.map((text) => `<p class="warn-box mt-2">${escapeHtml(text)}</p>`).join('');
+}
+
+function renderAllergensButton(dish, dishKey, canteenKey, state) {
+  const t = state.translations[state.lang];
+  const codes = getDishAllergens(dish);
+  if (codes.length === 0) return '<span></span>';
+  return `
+    <button type="button" data-action="show-allergens" data-dish-id="${escapeHtml(String(dish.id))}" data-dish-key="${escapeHtml(dishKey)}" data-canteen-key="${escapeHtml(canteenKey)}" class="text-btn min-w-0 text-left">
+      <span class="truncate"><span class="underline underline-offset-2">${escapeHtml(t.allergensBtn)}</span> ${escapeHtml(codes.join(', '))}</span>
+    </button>
+  `;
+}
+
+function renderFavoriteButton(cleanName, dishKey, canteenKey, state) {
+  const t = state.translations[state.lang];
+  const isFav = isFavoriteV2(cleanName);
+  return `
+    <button type="button" data-action="favorite-toggle" data-dish-name="${escapeHtml(cleanName)}" data-dish-key="${escapeHtml(dishKey)}" data-canteen-key="${escapeHtml(canteenKey)}" aria-label="${escapeHtml(isFav ? t.favoriteRemoveAria : t.favoriteAddAria)}" aria-pressed="${isFav ? 'true' : 'false'}" class="icon-btn ${isFav ? 'text-linie-rot dark:text-sun' : 'text-muted dark:text-nightmuted'}">
+      ${getIconHTML(isFav ? 'favorite' : 'favorite_border')}
+    </button>
+  `;
+}
+
+function renderPrice(rawPrice, text, unit, state, sizeClass) {
+  const t = state.translations[state.lang];
+  if (!(rawPrice > 0)) {
+    return `<p class="max-w-[96px] shrink-0 text-right text-[13px] leading-snug text-muted dark:text-nightmuted">${escapeHtml(t.priceUnknown)}</p>`;
+  }
+  return `<p class="shrink-0 whitespace-nowrap text-right font-bold ${sizeClass}">${escapeHtml(text)}${unit ? `<span class="block text-[12px] font-normal text-muted dark:text-nightmuted">${escapeHtml(unit)}</span>` : ''}</p>`;
+}
+
+/**
+ * Berechnet die Beilagenauswahl eines Hauptgerichts und deren Aufpreis.
+ *
+ * @returns {{ items: Array<object>, chosen: Array<object>, extraCost: number, total: number }|null}
+ */
+function getSideCombo(dish, rawPrice, dishKey, availableSides, state) {
+  if (!(rawPrice > 0) || !Array.isArray(availableSides)) return null;
+
+  const items = [];
+  const seen = new Set();
+  for (const side of availableSides) {
+    const clean = cleanDishNameForFavorite(side);
+    const price = getDishPrice(side, state.tariff) ?? 0;
+    if (!clean || price <= 0 || seen.has(clean)) continue;
+    seen.add(clean);
+    items.push({ clean, price, name: getDishDisplayName(side, state.lang) });
+  }
+  if (items.length === 0) return null;
+
+  const selectedNames = state.dishSideCombos?.[dishKey] || [];
+  const chosen = items.filter((s) => selectedNames.includes(s.clean));
+  const extraCost = [...chosen]
+    .sort((a, b) => a.price - b.price)
+    .slice(detectIncludedSides(dish, state.activeDate))
+    .reduce((sum, s) => sum + s.price, 0);
+
+  return { items, chosen, extraCost, total: Math.round((rawPrice + extraCost) * 100) / 100 };
+}
+
+function renderSideCombo(combo, dishKey, canteenKey, isOpen, state) {
+  const t = state.translations[state.lang];
+  const label =
+    combo.chosen.length === 0
+      ? t.sideComboBtn
+      : `${t.sideComboSelected.replace('{count}', String(combo.chosen.length))} (+${formatPrice(combo.extraCost)})`;
+
+  return `
+    <button type="button" data-action="toggle-combo-drawer" data-dish-key="${escapeHtml(dishKey)}" data-canteen-key="${escapeHtml(canteenKey)}" aria-expanded="${isOpen ? 'true' : 'false'}" class="text-btn">
+      ${getIconHTML('grain', 'text-[18px]')}<span>${escapeHtml(label)}</span>
+    </button>
+    <div class="flex flex-wrap gap-2 pb-2 ${isOpen ? '' : 'hidden'}">
+      ${combo.items
+        .map(
+          (s) => `
+        <button type="button" data-action="toggle-dish-side-combo" data-dish-key="${escapeHtml(dishKey)}" data-canteen-key="${escapeHtml(canteenKey)}" data-side-clean="${escapeHtml(s.clean)}" aria-pressed="${combo.chosen.includes(s) ? 'true' : 'false'}" class="chip max-w-full text-[13px]">
+          <span class="truncate">${escapeHtml(s.name)}</span><span class="shrink-0">${formatPrice(s.price)}</span>
+        </button>`
+        )
+        .join('')}
+    </div>
+  `;
+}
+
+function renderBuffetCalculator(buffetRate, state) {
+  const t = state.translations[state.lang];
+  const defaultGrams = 250;
+  return `
+    <div class="mt-3 border-t border-line pt-2 dark:border-nightline" data-buffet-calc data-rate="${buffetRate}">
+      <p class="flex items-baseline justify-between gap-2 text-[14px]">
+        <span>${escapeHtml(t.buffetCalcTitle)}</span>
+        <span class="font-bold" data-buffet-result aria-live="polite">${defaultGrams} g ≈ ${formatPrice(calculateBuffetPrice(buffetRate, defaultGrams))}</span>
+      </p>
+      <div class="mt-2 flex flex-wrap gap-2">
+        ${[150, 250, 350, 500]
+          .map(
+            (g) =>
+              `<button type="button" data-action="buffet-preset" data-grams="${g}" aria-pressed="${g === defaultGrams ? 'true' : 'false'}" class="chip">${g} g</button>`
+          )
+          .join('')}
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * Karte für Hauptgericht, Meisterwerk oder Buffet.
+ *
+ * @param {object} dish
+ * @param {boolean} isUnavailable - Ausgabezeit ist vorbei
  * @param {object} state
  * @param {string} [canteenKey='']
+ * @param {Array<object>} [availableSides=[]]
  * @returns {string}
  */
 export function renderMainDishCard(dish, isUnavailable = false, state, canteenKey = '', availableSides = []) {
   const t = state.translations[state.lang];
-  const customFields = getCustomFields(dish);
-
   const mealName = getDishDisplayName(dish, state.lang);
-  const dishComponents = getDishComponentsList(dish, mealName, state.lang);
+  const components = getDishComponentsList(dish, mealName, state.lang);
+  const cleanName = cleanDishNameForFavorite(dish);
+  const dishKey = `${dish.id}::${cleanName}`;
+  const moreKey = `${canteenKey}|${dishKey}`;
 
   const rawPrice = getDishPrice(dish, state.tariff);
   const isBuffet = isBuffetDish(dish);
-  const buffetRate = isBuffet ? (getBuffetPricePer100g(dish, state.tariff) ?? rawPrice) : null;
-  const priceFormatted = rawPrice !== null ? formatPrice(rawPrice) : '0,00 €';
-  const unitLabel = isBuffet ? `<span class="text-[10px] font-normal ml-0.5">${escapeHtml(t.per100g)}</span>` : '';
+  const buffetRate = isBuffet ? getBuffetPricePer100g(dish, state.tariff) : null;
+  const basePriceText = formatPrice(rawPrice);
 
-  const cleanName = cleanDishNameForFavorite(dish);
-  const dishKey = `${dish.id}::${cleanName}`;
-
-  // Side combo calculation
-  let sideComboSectionHTML = '';
-  let displayedPriceFormatted = priceFormatted;
-  let comboBasisBadgeHTML = '';
-
-  if (!isBuffet && rawPrice !== null && Array.isArray(availableSides) && availableSides.length > 0) {
-    const selectedSideNames = (state.dishSideCombos && state.dishSideCombos[dishKey]) || [];
-    const rawSideItems = availableSides
-      .map((s) => ({
-        dish: s,
-        clean: cleanDishNameForFavorite(s),
-        name: getDishDisplayName(s, state.lang),
-        price: getDishPrice(s, state.tariff) ?? 0
-      }))
-      .filter((s) => s.clean && s.price > 0);
-
-    const seenCleans = new Set();
-    const sideItems = [];
-    for (const s of rawSideItems) {
-      if (!seenCleans.has(s.clean)) {
-        seenCleans.add(s.clean);
-        sideItems.push(s);
-      }
-    }
-
-    if (sideItems.length > 0) {
-      const chosenSides = sideItems.filter((s) => selectedSideNames.includes(s.clean));
-      const freeSidesCount = detectIncludedSides(dish, state.activeDate);
-      const sortedChosenSides = [...chosenSides].sort((a, b) => a.price - b.price);
-      const extraSidesCost = sortedChosenSides.slice(freeSidesCount).reduce((sum, s) => sum + s.price, 0);
-      const totalComboPrice = Math.round((rawPrice + extraSidesCost) * 100) / 100;
-
-      if (chosenSides.length > 0) {
-        displayedPriceFormatted = formatPrice(totalComboPrice);
-        const basisLabel = (t.comboBasisBadge || 'Basis {price} + {count} Beil.')
-          .replace('{price}', priceFormatted)
-          .replace('{count}', String(chosenSides.length));
-        comboBasisBadgeHTML = `<div class="text-[9px] font-bold text-slate-500 dark:text-slate-400 text-right mt-0.5 whitespace-nowrap">${escapeHtml(basisLabel)}</div>`;
-      }
-
-      const isDrawerOpen = Boolean((state.openComboDrawers && state.openComboDrawers[dishKey]) || chosenSides.length > 0);
-      const drawerButtonText =
-        chosenSides.length === 0
-          ? `➕ ${escapeHtml(t.sideComboBtn || 'Beilagen kombinieren')}`
-          : `🍟 ${escapeHtml((t.sideComboSelected || '{count} Beilage(n) gewählt').replace('{count}', String(chosenSides.length)))} (+${formatPrice(extraSidesCost)})`;
-
-      sideComboSectionHTML = `
-        <div class="mt-3 pt-2.5 border-t border-black/[0.04] dark:border-white/[0.05]">
-          <button
-            type="button"
-            data-action="toggle-combo-drawer"
-            data-dish-key="${escapeHtml(dishKey)}"
-            class="text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:text-primary dark:hover:text-price-badge transition-colors cursor-pointer flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-price-badge"
-          >
-            <span>${drawerButtonText}</span>
-          </button>
-          <div class="mt-2 flex flex-wrap gap-1.5 ${isDrawerOpen ? '' : 'hidden'}">
-            ${sideItems
-              .map((s) => {
-                const isSideSelected = selectedSideNames.includes(s.clean);
-                return `
-                <button
-                  type="button"
-                  data-action="toggle-dish-side-combo"
-                  data-dish-key="${escapeHtml(dishKey)}"
-                  data-side-clean="${escapeHtml(s.clean)}"
-                  aria-pressed="${isSideSelected ? 'true' : 'false'}"
-                  class="px-2 py-1 rounded-lg text-[11px] border transition-all cursor-pointer flex items-center gap-1 ${
-                    isSideSelected
-                      ? 'bg-primary text-on-primary dark:bg-price-badge dark:text-primary border-primary dark:border-price-badge font-bold shadow-xs'
-                      : 'bg-slate-50 dark:bg-[#0b1926] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/10 hover:bg-slate-100'
-                  }"
-                >
-                  <span>${isSideSelected ? '✓' : '+'}</span>
-                  <span class="truncate max-w-[130px]">${escapeHtml(s.name)}</span>
-                  <span class="opacity-80 font-semibold">${formatPrice(s.price)}</span>
-                </button>
-              `;
-              })
-              .join('')}
-          </div>
-        </div>
-      `;
-    }
+  const combo = isBuffet ? null : getSideCombo(dish, rawPrice, dishKey, availableSides, state);
+  const hasChosenSides = Boolean(combo && combo.chosen.length > 0);
+  const isComboOpen = hasChosenSides || Boolean(state.openComboDrawers?.[dishKey]);
+  const priceText = hasChosenSides ? formatPrice(combo.total) : basePriceText;
+  let priceUnit = isBuffet ? t.per100g : '';
+  if (hasChosenSides) {
+    priceUnit = t.comboBasisBadge
+      .replace('{price}', basePriceText)
+      .replace('{count}', String(combo.chosen.length));
   }
 
-  const includedSidesCount = detectIncludedSides(dish, state.activeDate);
-  let includedSidesBadgeHTML = '';
-  if (includedSidesCount > 0 && !isBuffet) {
-    const badgeLabel = includedSidesCount === 2 ? t.includedTwoSides : t.includedOneSide;
-    includedSidesBadgeHTML = `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-teal-50 text-teal-800 border border-teal-200/80 dark:bg-teal-950/40 dark:text-teal-300 dark:border-teal-800/60 flex items-center gap-1">${getIconHTML('check_circle', 'text-[11px]')} ${escapeHtml(badgeLabel)}</span>`;
-  }
-
-  let buffetCalcHTML = '';
-  if (isBuffet && buffetRate !== null) {
-    const defaultGrams = 250;
-    const defaultTotal = formatPrice(calculateBuffetPrice(buffetRate, defaultGrams));
-    const presets = [150, 250, 350, 500];
-    const presetButtons = presets
-      .map((g) => {
-        const isDefault = g === defaultGrams;
-        const activeClasses = isDefault
-          ? 'bg-amber-500 text-slate-950 font-bold shadow-xs'
-          : 'bg-white/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-amber-100 dark:hover:bg-slate-700 font-medium';
-        return `<button type="button" data-action="buffet-preset" data-grams="${g}" aria-pressed="${isDefault ? 'true' : 'false'}" class="px-2 py-1 min-h-[28px] rounded-md text-[11px] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-price-badge ${activeClasses}">${g}g</button>`;
-      })
-      .join('');
-
-    buffetCalcHTML = `
-      <div class="mt-2.5 p-2.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/25 border border-amber-200/70 dark:border-amber-800/40 flex flex-col gap-1.5" data-buffet-calc data-rate="${buffetRate}">
-        <div class="flex items-center justify-between gap-2 flex-wrap">
-          <span class="text-[11px] font-bold text-amber-900 dark:text-amber-300 flex items-center gap-1">
-            ${getIconHTML('calculate', 'text-[13px]')}
-            ${escapeHtml(t.buffetCalcTitle)}:
-          </span>
-          <span class="text-xs font-extrabold text-amber-950 dark:text-amber-200" data-buffet-result>
-            ${defaultGrams}g ≈ ${defaultTotal}
-          </span>
-        </div>
-        <div class="flex items-center gap-1.5 flex-wrap">
-          ${presetButtons}
-        </div>
-      </div>
-    `;
-  }
-
-  const dType = getDishDietType(dish);
-  let dietPill = '';
-  if (dType === 'vegan') {
-    dietPill = `<span class="bg-diet-vegan text-white font-label-sm text-label-sm px-2.5 py-1 rounded-md tracking-wider uppercase font-bold inline-block">${escapeHtml(t.veganLabel)}</span>`;
-  } else if (dType === 'vegetarian') {
-    dietPill = `<span class="bg-diet-vegetarian text-white font-label-sm text-label-sm px-2.5 py-1 rounded-md tracking-wider uppercase font-bold inline-block">${escapeHtml(t.vegetarianLabel)}</span>`;
-  }
-
-  const speciesBadgesHTML = renderSpeciesBadges(dish, t);
-
-  const brandMeta = getBrandAndSubTag(dish, t);
-  const brandBadgeHTML = `
-    <span class="text-xs font-bold px-2.5 py-1 rounded-lg border flex items-center gap-1 shadow-xs ${brandMeta.brandColor}">
-      ${getIconHTML(brandMeta.brandIcon, 'text-[14px]')}
-      <span>${escapeHtml(brandMeta.brandName)}</span>
-    </span>
-  `;
-  const subTagHTML = brandMeta.subTag
-    ? `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200/80 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700 flex items-center">${escapeHtml(brandMeta.subTag)}</span>`
-    : '';
-
-  const allergyEval = evaluateDishAllergies(dish, state.allergies);
-  let warningBadge = '';
-  if (state.allergies && state.allergies.length > 0 && allergyEval.status === 'unknown') {
-    warningBadge = `<div class="mt-2 bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-900/60 p-2 rounded-lg text-xs font-semibold flex items-center gap-1.5">${getIconHTML('warning', 'text-[16px] text-amber-600 dark:text-amber-500')} ${escapeHtml(t.missingAllergensWarning)}</div>`;
-  }
-
-  const dishAllergens = getDishAllergens(dish);
-  const isFav = isFavoriteV2(cleanName);
+  const dietType = getDishDietType(dish);
+  const species = getDishMeatIcons(dish);
+  const lineClass = LINE_CLASSES[getDishLineKey(dish, dietType, species.map((s) => s.code))];
+  const isSoldOut = dish.is_available === false;
   const isOnTray = Array.isArray(state.tray) && state.tray.some((item) => item.key === dishKey);
-
-  const allergensDisplay =
-    dishAllergens.length > 0
-      ? `<button type="button" data-action="show-allergens" data-dish-id="${escapeHtml(String(dish.id))}" data-dish-key="${escapeHtml(dishKey)}" class="min-h-[28px] text-[10px] text-on-surface-variant dark:text-slate-400 font-medium tracking-wide bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-700/80 px-2 py-1 rounded transition-colors cursor-pointer active:scale-95 flex items-center gap-1 shadow-xs border border-black/[0.04] dark:border-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-price-badge">${escapeHtml(t.allergensLabel)} ${escapeHtml(dishAllergens.join(', '))} ${getIconHTML('info', 'text-[11px] opacity-70')}</button>`
-      : '';
+  const isMoreOpen = state.openDishMore?.[moreKey] ?? isComboOpen;
+  const keyAttrs = `data-dish-key="${escapeHtml(dishKey)}" data-canteen-key="${escapeHtml(canteenKey)}"`;
 
   const imgUrl = dish.image_thumbnail_url || dish.image_url;
   const imageHTML = imgUrl
-    ? `
-    <div class="w-20 h-20 sm:w-24 sm:h-24 rounded-xl overflow-hidden flex-shrink-0 bg-slate-100 dark:bg-slate-800 border border-black/[0.04] dark:border-white/[0.08] ml-3 shadow-inner self-center">
-      <img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(mealName)}" loading="lazy" class="w-full h-full object-cover transition-transform hover:scale-105 duration-300" data-hide-parent-on-error="true"/>
-    </div>
-  `
+    ? `<div class="h-[88px] w-[88px] shrink-0 overflow-hidden rounded bg-paper dark:bg-nightraised"><img src="${escapeHtml(imgUrl)}" alt="" loading="lazy" width="88" height="88" class="h-full w-full object-cover" data-hide-parent-on-error="true"/></div>`
     : '';
-
-  const isMeisterwerk =
-    (customFields['menu_type'] || '').toUpperCase().includes('MEISTERWERK') ||
-    (customFields['menu_type'] || '').toUpperCase().includes('AKTION');
-  const cardBorderClasses = isMeisterwerk
-    ? 'border-amber-300/90 dark:border-amber-600/50 ring-1 ring-amber-400/20'
-    : isFav
-      ? 'border-rose-200/90 dark:border-rose-900/40'
-      : 'border-slate-200/90 dark:border-white/[0.08]';
-
-  const servingMeta = getDishServingMeta(dish, canteenKey, state);
-  const isSoldOut = dish.is_available === false;
-  const effectivelyUnavailable = isUnavailable || isSoldOut;
-  const unavailableClasses = effectivelyUnavailable ? 'opacity-80' : '';
-
-  const timeBadgeHTML = servingMeta.timeLabel
-    ? `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-md ${effectivelyUnavailable ? 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-300 dark:border-red-900/60' : 'bg-blue-50 text-blue-700 border-blue-200/80 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-900/60'} border flex items-center gap-1">${getIconHTML('schedule', 'text-[12px]')} ${escapeHtml(servingMeta.timeLabel)}${effectivelyUnavailable ? ` · ${escapeHtml(t.dishTimeEnded)}` : ''}</span>`
-    : '';
-
-  const counterBadgeHTML = servingMeta.counterLabel
-    ? `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-200/80 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-900/60 flex items-center gap-1">${getIconHTML('location_on', 'text-[12px]')} ${escapeHtml(servingMeta.counterLabel)}</span>`
-    : '';
-
-  const trayBtnClasses = isOnTray
-    ? 'bg-emerald-500 text-white shadow-xs'
-    : 'text-slate-400 hover:text-primary dark:text-slate-400 dark:hover:text-price-badge hover:bg-slate-100 dark:hover:bg-white/10';
 
   return `
-    <article class="bg-white dark:bg-[#122338] rounded-2xl p-inset-card border ${cardBorderClasses} shadow-md hover:shadow-lg transition-all flex flex-col justify-between relative overflow-hidden ${unavailableClasses}" data-dish-name="${escapeHtml(cleanName)}" data-dish-key="${escapeHtml(dishKey)}" data-canteen-key="${escapeHtml(canteenKey)}">
-      ${isMeisterwerk ? '<div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500"></div>' : ''}
-      <div>
-        <!-- Card Top Row: Badges & Price -->
-        <div class="flex justify-between items-start gap-2 mb-stack-sm">
-          <div class="flex flex-wrap items-center gap-1.5">
-            ${brandBadgeHTML}
-            ${subTagHTML}
-            ${dietPill}
-            ${speciesBadgesHTML}
-            ${includedSidesBadgeHTML}
-            ${timeBadgeHTML}
-            ${counterBadgeHTML}
-          </div>
-          <div class="flex items-center gap-1 flex-shrink-0">
-            <button
-              type="button"
-              data-action="tray-toggle"
-              data-dish-key="${escapeHtml(dishKey)}"
-              data-canteen-key="${escapeHtml(canteenKey)}"
-              data-meal-name="${escapeHtml(mealName)}"
-              aria-label="${escapeHtml(isOnTray ? t.trayRemoveAria : t.trayAddAria)}"
-              aria-pressed="${isOnTray ? 'true' : 'false'}"
-              title="${escapeHtml(isOnTray ? t.trayRemoveAria : t.trayAddAria)}"
-              class="w-7 h-7 rounded-full flex items-center justify-center transition-all active:scale-90 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-price-badge ${trayBtnClasses}"
-            >
-              <span class="text-[15px] flex items-center">${getIconHTML(isOnTray ? 'check_circle' : 'tray')}</span>
-            </button>
-            <button
-              type="button"
-              data-action="export-calendar"
-              data-dish-key="${escapeHtml(dishKey)}"
-              data-canteen-key="${escapeHtml(canteenKey)}"
-              aria-label="${escapeHtml(t.exportCalendarAria)}"
-              title="${escapeHtml(t.exportCalendarAria)}"
-              class="w-7 h-7 rounded-full flex items-center justify-center transition-transform active:scale-90 text-slate-400 hover:text-primary dark:text-slate-400 dark:hover:text-price-badge hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-price-badge"
-            >
-              <span class="text-[15px] flex items-center">${getIconHTML('calendar_add')}</span>
-            </button>
-            <button
-              type="button"
-              data-action="share-dish"
-              data-dish-name="${escapeHtml(mealName)}"
-              data-dish-price="${escapeHtml(priceFormatted)}"
-              data-canteen-key="${escapeHtml(canteenKey)}"
-              aria-label="${escapeHtml(t.shareAria)}"
-              title="${escapeHtml(t.shareAria)}"
-              class="w-7 h-7 rounded-full flex items-center justify-center transition-transform active:scale-90 text-slate-400 hover:text-primary dark:text-slate-400 dark:hover:text-price-badge hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-price-badge"
-            >
-              <span class="text-[15px] flex items-center">${getIconHTML('share')}</span>
-            </button>
-            <button
-              type="button"
-              data-action="favorite-toggle"
-              data-dish-name="${escapeHtml(cleanName)}"
-              aria-label="${escapeHtml(isFav ? t.favoriteRemoveAria : t.favoriteAddAria)}"
-              aria-pressed="${isFav ? 'true' : 'false'}"
-              title="${escapeHtml(isFav ? t.favoriteRemoveAria : t.favoriteAddAria)}"
-              class="w-7 h-7 rounded-full flex items-center justify-center transition-transform active:scale-90 ${isFav ? 'text-rose-500 dark:text-rose-400' : 'text-slate-300 hover:text-rose-400 dark:text-slate-600 dark:hover:text-rose-400'} cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-price-badge"
-            >
-              <span class="text-[17px] flex items-center">${getIconHTML(isFav ? 'favorite' : 'favorite_border')}</span>
-            </button>
-            <div class="flex flex-col items-end flex-shrink-0">
-              <div class="bg-price-badge text-primary font-label-md text-label-md px-2.5 py-1 rounded-md shadow-xs font-extrabold whitespace-nowrap">
-                ${displayedPriceFormatted}${unitLabel}
-              </div>
-              ${comboBasisBadgeHTML}
-            </div>
-          </div>
+    <article class="card relative flex flex-col overflow-hidden pl-4 pr-3 pt-3">
+      <span class="absolute inset-y-0 left-0 w-1 ${lineClass}" aria-hidden="true"></span>
+      <div class="flex-1 ${isUnavailable || isSoldOut ? 'text-muted dark:text-nightmuted' : ''}">
+        <div class="flex items-start justify-between gap-3">
+          <h4 class="min-w-0 break-words text-[17px] font-medium leading-snug">${escapeHtml(mealName)}</h4>
+          ${renderPrice(rawPrice, priceText, priceUnit, state, 'text-[17px] leading-snug')}
         </div>
-
-        <!-- Card Body (Title, Components & Optional Image) -->
-        <div class="flex justify-between items-start mt-2">
-          <div class="flex-1 min-w-0">
-            <h3 class="font-headline-lg text-headline-lg text-text-heading dark:text-white leading-snug mb-1.5 font-bold">
-              ${escapeHtml(mealName)}
-            </h3>
-            ${dishComponents.length > 0 ? `<p class="font-body-md text-body-md text-on-surface-variant dark:text-slate-300 leading-relaxed">${dishComponents.map((c) => escapeHtml(c)).join(' · ')}</p>` : ''}
-            ${warningBadge}
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0 flex-1">
+            ${components.length > 0 ? `<p class="mt-1 text-[14px] leading-snug">${components.map((c) => escapeHtml(c)).join(' · ')}</p>` : ''}
+            ${renderMetaLine(dish, canteenKey, state, {
+              isUnavailable,
+              dietType,
+              species,
+              includedSides: isBuffet ? 0 : detectIncludedSides(dish, state.activeDate)
+            })}
           </div>
-          ${imageHTML}
+          ${imageHTML ? `<div class="mt-1">${imageHTML}</div>` : ''}
         </div>
-        ${buffetCalcHTML}
-        ${sideComboSectionHTML}
       </div>
-
-      <!-- Card Footer -->
-      <div class="mt-3 pt-2 border-t border-black/[0.04] dark:border-white/[0.08] flex justify-between items-center min-h-[20px]">
-        <div></div>
-        ${allergensDisplay}
+      ${renderAllergyWarnings(dish, state)}
+      ${isBuffet && buffetRate > 0 ? renderBuffetCalculator(buffetRate, state) : ''}
+      <div class="relative mt-2">
+        <div class="flex min-h-[44px] items-center justify-between gap-1 pr-[84px]">
+          ${renderAllergensButton(dish, dishKey, canteenKey, state)}
+          ${renderFavoriteButton(cleanName, dishKey, canteenKey, state)}
+        </div>
+        <details data-dish-more="${escapeHtml(moreKey)}" class="group"${isMoreOpen ? ' open' : ''}>
+          <summary data-action="toggle-dish-more" ${keyAttrs} aria-label="${escapeHtml(`${t.moreBtn}: ${mealName}`)}" class="text-btn absolute right-0 top-0 min-h-[44px] w-[76px] justify-end">
+            ${escapeHtml(t.moreBtn)}${getIconHTML('expand_more', 'text-[20px] group-open:rotate-180')}
+          </summary>
+          <div class="flex flex-col items-start border-t border-line py-1 dark:border-nightline">
+            ${combo ? renderSideCombo(combo, dishKey, canteenKey, isComboOpen, state) : ''}
+            <button type="button" data-action="tray-toggle" ${keyAttrs} data-meal-name="${escapeHtml(mealName)}" aria-pressed="${isOnTray ? 'true' : 'false'}" class="text-btn">
+              ${getIconHTML(isOnTray ? 'check_circle' : 'tray', 'text-[18px]')}<span>${escapeHtml(isOnTray ? t.trayRemoveBtn : t.trayAddBtn)}</span>
+            </button>
+            <button type="button" data-action="export-calendar" ${keyAttrs} class="text-btn">
+              ${getIconHTML('calendar_add', 'text-[18px]')}<span>${escapeHtml(t.calendarBtn)}</span>
+            </button>
+            <button type="button" data-action="share-dish" ${keyAttrs} data-dish-name="${escapeHtml(mealName)}" data-dish-price="${escapeHtml(rawPrice > 0 ? basePriceText : '')}" class="text-btn">
+              ${getIconHTML('share', 'text-[18px]')}<span>${escapeHtml(t.shareBtn)}</span>
+            </button>
+          </div>
+        </details>
       </div>
     </article>
   `;
 }
 
 /**
- * Renders a compact card for a Side dish or Dessert.
+ * Zeile für Beilage oder Dessert innerhalb einer gemeinsamen Karte.
  *
  * @param {object} dish
- * @param {boolean} isUnavailable
+ * @param {boolean} isUnavailable - Ausgabezeit ist vorbei
  * @param {object} state
  * @param {string} [canteenKey='']
  * @returns {string}
@@ -471,102 +361,32 @@ export function renderMainDishCard(dish, isUnavailable = false, state, canteenKe
 export function renderCompactDishCard(dish, isUnavailable = false, state, canteenKey = '') {
   const t = state.translations[state.lang];
   const mealName = getDishDisplayName(dish, state.lang);
-  const dishComponents = getDishComponentsList(dish, mealName, state.lang);
-
-  const rawPrice = getDishPrice(dish, state.tariff);
-  const priceFormatted = rawPrice !== null ? formatPrice(rawPrice) : '0,00 €';
-
-  const dType = getDishDietType(dish);
-  let dietDot = '';
-  if (dType === 'vegan') {
-    dietDot = `<span class="bg-diet-vegan text-white text-[9px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider flex-shrink-0">${escapeHtml(t.veganLabel)}</span>`;
-  } else if (dType === 'vegetarian') {
-    dietDot = `<span class="bg-diet-vegetarian text-white text-[9px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider flex-shrink-0">${escapeHtml(t.vegetarianLabel)}</span>`;
-  }
-
-  const speciesBadgesHTML = renderSpeciesBadges(dish, t);
-
-  const allergyEval = evaluateDishAllergies(dish, state.allergies);
-  const hasAllergyWarning = state.allergies && state.allergies.length > 0 && allergyEval.status === 'unknown';
-
-  const dishAllergens = getDishAllergens(dish);
+  const components = getDishComponentsList(dish, mealName, state.lang);
   const cleanName = cleanDishNameForFavorite(dish);
   const dishKey = `${dish.id}::${cleanName}`;
-  const isFav = isFavoriteV2(cleanName);
+  const rawPrice = getDishPrice(dish, state.tariff);
   const isOnTray = Array.isArray(state.tray) && state.tray.some((item) => item.key === dishKey);
-
-  const allergensBtn =
-    dishAllergens.length > 0
-      ? `<button type="button" data-action="show-allergens" data-dish-id="${escapeHtml(String(dish.id))}" data-dish-key="${escapeHtml(dishKey)}" class="min-h-[24px] text-[10px] text-on-surface-variant dark:text-slate-400 hover:text-primary dark:hover:text-white bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/80 px-1.5 py-0.5 rounded transition-colors cursor-pointer flex items-center gap-0.5 flex-shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-price-badge">${escapeHtml(dishAllergens.join(','))} ${getIconHTML('info', 'text-[10px] opacity-70')}</button>`
-      : '';
-
-  const servingMeta = getDishServingMeta(dish, canteenKey, state);
-  const isSoldOut = dish.is_available === false;
-  const effectivelyUnavailable = isUnavailable || isSoldOut;
-  const unavailableClasses = effectivelyUnavailable ? 'opacity-80' : '';
-  const compactMetaBadges = [];
-  if (servingMeta.timeLabel) {
-    compactMetaBadges.push(
-      `<span class="text-[10px] font-medium px-1.5 py-0.5 rounded ${effectivelyUnavailable ? 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300' : 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300'} inline-flex items-center gap-0.5">${getIconHTML('schedule', 'text-[10px]')} ${escapeHtml(servingMeta.timeLabel)}</span>`
-    );
-  }
-  if (servingMeta.counterLabel) {
-    compactMetaBadges.push(
-      `<span class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300 inline-flex items-center gap-0.5">${getIconHTML('location_on', 'text-[10px]')} ${escapeHtml(servingMeta.counterLabel)}</span>`
-    );
-  }
-
-  const trayBtnClasses = isOnTray
-    ? 'bg-emerald-500 text-white'
-    : 'text-slate-400 hover:text-primary dark:text-slate-400 dark:hover:text-price-badge hover:bg-slate-100 dark:hover:bg-white/10';
+  const trayLabel = isOnTray ? t.trayRemoveAria : t.trayAddAria;
 
   return `
-    <article class="bg-white/90 dark:bg-[#122338]/90 rounded-xl p-3 border ${isFav ? 'border-rose-200/90 dark:border-rose-900/40' : 'border-slate-200/80 dark:border-white/[0.07]'} shadow-xs hover:shadow-sm transition-all flex flex-col justify-between gap-1.5 ${unavailableClasses}" data-dish-name="${escapeHtml(cleanName)}" data-dish-key="${escapeHtml(dishKey)}" data-canteen-key="${escapeHtml(canteenKey)}">
-      <div class="flex justify-between items-start gap-2">
-        <div class="min-w-0 flex-1">
-          <h4 class="font-headline font-bold text-sm text-text-heading dark:text-white leading-snug break-words">
-            ${escapeHtml(mealName)}
-          </h4>
-          ${dishComponents.length > 0 ? `<p class="text-xs text-on-surface-variant dark:text-slate-300 leading-snug mt-0.5">${dishComponents.map((c) => escapeHtml(c)).join(' · ')}</p>` : ''}
+    <article class="flex items-start gap-1 py-2.5 pl-4 pr-1">
+      <div class="min-w-0 flex-1">
+        <div class="${isUnavailable || dish.is_available === false ? 'text-muted dark:text-nightmuted' : ''}">
+          <div class="flex items-start justify-between gap-3 pr-2">
+            <h4 class="min-w-0 break-words text-[15px] font-medium leading-snug">${escapeHtml(mealName)}</h4>
+            ${renderPrice(rawPrice, formatPrice(rawPrice), '', state, 'text-[15px] leading-snug')}
+          </div>
+          ${components.length > 0 ? `<p class="mt-0.5 text-[13px] leading-snug">${components.map((c) => escapeHtml(c)).join(' · ')}</p>` : ''}
+          ${renderMetaLine(dish, canteenKey, state, { isUnavailable, dietType: getDishDietType(dish), species: getDishMeatIcons(dish) })}
         </div>
-        <div class="flex items-center gap-1 flex-shrink-0">
-          <button
-            type="button"
-            data-action="tray-toggle"
-            data-dish-key="${escapeHtml(dishKey)}"
-            data-canteen-key="${escapeHtml(canteenKey)}"
-            data-meal-name="${escapeHtml(mealName)}"
-            aria-label="${escapeHtml(isOnTray ? t.trayRemoveAria : t.trayAddAria)}"
-            aria-pressed="${isOnTray ? 'true' : 'false'}"
-            title="${escapeHtml(isOnTray ? t.trayRemoveAria : t.trayAddAria)}"
-            class="w-7 h-7 rounded-full flex items-center justify-center transition-all active:scale-90 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-price-badge ${trayBtnClasses}"
-          >
-            <span class="text-[14px] flex items-center">${getIconHTML(isOnTray ? 'check_circle' : 'tray')}</span>
-          </button>
-          <button
-            type="button"
-            data-action="favorite-toggle"
-            data-dish-name="${escapeHtml(cleanName)}"
-            aria-label="${escapeHtml(isFav ? t.favoriteRemoveAria : t.favoriteAddAria)}"
-            aria-pressed="${isFav ? 'true' : 'false'}"
-            title="${escapeHtml(isFav ? t.favoriteRemoveAria : t.favoriteAddAria)}"
-            class="w-7 h-7 rounded-full flex items-center justify-center transition-transform active:scale-90 ${isFav ? 'text-rose-500 dark:text-rose-400' : 'text-slate-300 hover:text-rose-400 dark:text-slate-600 dark:hover:text-rose-400'} cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-price-badge"
-          >
-            <span class="text-[15px] flex items-center">${getIconHTML(isFav ? 'favorite' : 'favorite_border')}</span>
-          </button>
-          <span class="bg-price-badge/90 text-primary text-xs font-extrabold px-2 py-0.5 rounded-md shadow-xs whitespace-nowrap">
-            ${priceFormatted}
-          </span>
-        </div>
+        ${renderAllergyWarnings(dish, state)}
+        <div class="-mb-2 flex max-w-full">${renderAllergensButton(dish, dishKey, canteenKey, state)}</div>
       </div>
-      <div class="flex items-center justify-between gap-2 pt-1 border-t border-black/[0.03] dark:border-white/[0.05]">
-        <div class="flex items-center gap-1.5 flex-wrap">
-          ${dietDot}
-          ${speciesBadgesHTML}
-          ${compactMetaBadges.join('')}
-          ${hasAllergyWarning ? `<span class="text-[10px] text-amber-700 dark:text-amber-400 font-semibold flex items-center gap-0.5" title="${escapeHtml(t.missingAllergensWarning)}">${getIconHTML('warning', 'text-[12px]')}</span>` : ''}
-        </div>
-        ${allergensBtn}
+      <div class="flex shrink-0">
+        <button type="button" data-action="tray-toggle" data-dish-key="${escapeHtml(dishKey)}" data-canteen-key="${escapeHtml(canteenKey)}" data-meal-name="${escapeHtml(mealName)}" aria-label="${escapeHtml(trayLabel)}" aria-pressed="${isOnTray ? 'true' : 'false'}" class="icon-btn ${isOnTray ? '' : 'text-muted dark:text-nightmuted'}">
+          ${getIconHTML(isOnTray ? 'check_circle' : 'tray')}
+        </button>
+        ${renderFavoriteButton(cleanName, dishKey, canteenKey, state)}
       </div>
     </article>
   `;

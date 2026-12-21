@@ -6,8 +6,10 @@ import {
   formatPrice,
   isBuffetDish,
   getBuffetPricePer100g,
-  calculateBuffetPrice
+  calculateBuffetPrice,
+  getBrandAndSubTag
 } from '../src/lib/dish.js';
+import { TRANSLATIONS } from '../data/translations.js';
 import {
   dishMatchesSearchAndQuickFilters,
   hasMatchingFavoriteOnDay
@@ -39,6 +41,14 @@ describe('Dish Features (Favorites, Tariffs, Buffet, Quick Filters)', () => {
       expect(cleanDishNameForFavorite(null)).toBe('');
       expect(cleanDishNameForFavorite(undefined)).toBe('');
       expect(cleanDishNameForFavorite({})).toBe('');
+    });
+  });
+
+  describe('getBrandAndSubTag', () => {
+    it('nennt den Zusatz einer Menülinie als Wort und lässt bloße Nummern weg', () => {
+      const dish = (menuType) => ({ name_de: 'Suppe', custom_fields: [{ field_id: 'menu_type', value: menuType }] });
+      expect(getBrandAndSubTag(dish('QUERBEET SOZIAL'), TRANSLATIONS.de).subTag).toBe('Sozialgericht');
+      expect(getBrandAndSubTag(dish('QUERBEET 1'), TRANSLATIONS.de).subTag).toBe('');
     });
   });
 
@@ -119,6 +129,11 @@ describe('Dish Features (Favorites, Tariffs, Buffet, Quick Filters)', () => {
       expect(calculateBuffetPrice(p100, 333)).toBe(3.66);
       expect(calculateBuffetPrice(p100, 0)).toBe(0);
     });
+
+    it('erfindet keinen Buffetpreis, wenn die Schnittstelle keinen liefert', () => {
+      expect(getBuffetPricePer100g({ ...buffetDish, price: undefined })).toBeNull();
+      expect(getBuffetPricePer100g({ ...buffetDish, price: 0 })).toBeNull();
+    });
   });
 
   describe('Storage Favorites V2 and Tariff', () => {
@@ -196,10 +211,10 @@ describe('Dish Features (Favorites, Tariffs, Buffet, Quick Filters)', () => {
       custom_fields: [{ field_id: 'ort_id', value: '201' }]
     };
 
-    it('evaluates quick filters (under250, excludePork, favoritesOnly, diet) and search query', () => {
+    it('evaluates quick filters (under250, excludedMeats, favoritesOnly, diet) and search query', () => {
       expect(dishMatchesSearchAndQuickFilters(veganMain, {
         under250: true,
-        excludePork: true,
+        excludedMeats: ['S'],
         searchQuery: 'butter'
       })).toBe(true);
 
@@ -207,8 +222,13 @@ describe('Dish Features (Favorites, Tariffs, Buffet, Quick Filters)', () => {
         under250: true
       })).toBe(false);
 
+      // Fehlender Preis (0) ist kein günstiger Preis
+      expect(dishMatchesSearchAndQuickFilters({ ...veganMain, price: 0 }, {
+        under250: true
+      })).toBe(false);
+
       expect(dishMatchesSearchAndQuickFilters(porkMain, {
-        excludePork: true
+        excludedMeats: ['S']
       })).toBe(false);
 
       expect(dishMatchesSearchAndQuickFilters(dessertDish, {
